@@ -74,8 +74,8 @@ public final class Database {
                 IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='chat_messages' AND xtype='U')
                 CREATE TABLE chat_messages (
                     id          INT IDENTITY(1,1) PRIMARY KEY,
-                    sender_id   INT  NOT NULL REFERENCES users(id) ON DELETE NO ACTION,
-                    receiver_id INT  REFERENCES users(id) ON DELETE NO ACTION,
+                    sender_id   INT  NOT NULL REFERENCES users(id),
+                    receiver_id INT  NULL REFERENCES users(id),
                     content     NVARCHAR(MAX) NOT NULL,
                     sent_at     BIGINT        NOT NULL,
                     delivered   INT           NOT NULL DEFAULT 0

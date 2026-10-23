@@ -20,6 +20,7 @@ public class ChatPanel extends JPanel {
 
     public interface EventListener {
         void onNewMail(String from, String subject);
+        void onChatMessage(String from, String text);
         void onUnreadChanged(int total);
     }
 
@@ -235,6 +236,7 @@ public class ChatPanel extends JPanel {
             unread.merge(key, 1, Integer::sum);
             contacts.repaint();
             fireUnread();
+            events.onChatMessage(from, text);
         }
     }
 

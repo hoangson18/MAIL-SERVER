@@ -25,24 +25,37 @@ public final class MailStore {
         public int size() { return render().getBytes(StandardCharsets.UTF_8).length; }
     }
 
-    /** Chen thu vao INBOX cua username. */
-    public static void deliver(String username, String sender, String recipient,
-                               String subject, String body) {
+    /** Chen thu vao mailbox cu the. */
+    public static void deliverToMailbox(String username, String sender, String recipient,
+                                       String subject, String body, String mailboxName) {
         String sql = """
             INSERT INTO mails(mailbox_id, sender, recipient, subject, body, sent_at)
-            SELECT mb.id, ?, ?, ?, ?, datetime('now','localtime')
+            SELECT mb.id, ?, ?, ?, ?, FORMAT(GETDATE(),'yyyy-MM-dd HH:mm:ss')
             FROM mailboxes mb JOIN users u ON u.id = mb.user_id
-            WHERE u.username = ? AND mb.name = 'INBOX'""";
+            WHERE u.username = ? AND mb.name = ?""";
         try (Connection c = Database.get(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, sender);
             ps.setString(2, recipient);
             ps.setString(3, subject);
             ps.setString(4, body);
             ps.setString(5, UserStore.normalize(username));
-            if (ps.executeUpdate() == 0) throw new DbException("Khong co mailbox cho " + username, null);
+            ps.setString(6, mailboxName);
+            if (ps.executeUpdate() == 0) throw new DbException("Khong co mailbox " + mailboxName + " cho " + username, null);
         } catch (SQLException e) {
             throw new DbException(e.getMessage(), e);
         }
+    }
+
+    /** Chen thu vao INBOX cua username. */
+    public static void deliver(String username, String sender, String recipient,
+                               String subject, String body) {
+        deliverToMailbox(username, sender, recipient, subject, body, "INBOX");
+    }
+
+    /** Luu ban sao thu gui vao mailbox SENT cua nguoi gui. */
+    public static void deliverSentCopy(String username, String sender, String recipient,
+                                      String subject, String body) {
+        deliverToMailbox(username, sender, recipient, subject, body, "SENT");
     }
 
     /** Danh sach thu trong INBOX, cu -> moi. */
@@ -51,7 +64,7 @@ public final class MailStore {
             SELECT m.id, m.sender, m.recipient, m.subject, m.body, m.sent_at
             FROM mails m JOIN mailboxes mb ON mb.id = m.mailbox_id
             JOIN users u ON u.id = mb.user_id
-            WHERE u.username = ? AND mb.name = 'INBOX'
+            WHERE u.username = ? AND mb.name IN ('INBOX', 'SENT')
             ORDER BY m.id""";
         List<Mail> result = new ArrayList<>();
         try (Connection c = Database.get(); PreparedStatement ps = c.prepareStatement(sql)) {
@@ -74,11 +87,12 @@ public final class MailStore {
         return result;
     }
 
-    /** Xoa 1 thu (chi xoa duoc thu thuoc mailbox cua chinh username). */
+    /** Xoa 1 thu (chi xoa duoc thu thuoc mailbox INBOX/SENT cua chinh username). */
     public static void delete(String username, long mailId) {
         String sql = """
             DELETE FROM mails WHERE id = ? AND mailbox_id IN (
-                SELECT mb.id FROM mailboxes mb JOIN users u ON u.id = mb.user_id WHERE u.username = ?)""";
+                SELECT mb.id FROM mailboxes mb JOIN users u ON u.id = mb.user_id
+                WHERE u.username = ? AND mb.name IN ('INBOX', 'SENT'))""";
         try (Connection c = Database.get(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setLong(1, mailId);
             ps.setString(2, UserStore.normalize(username));

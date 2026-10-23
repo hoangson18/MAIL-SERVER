@@ -2,6 +2,7 @@ package mailclient.ui;
 
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
@@ -36,14 +37,24 @@ public class MainFrame extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         authPanel = new AuthPanel(this::login, this::register);
-
         chatPanel = new ChatPanel(new ChatPanel.EventListener() {
             @Override
             public void onNewMail(String from, String subject) {
-                // Server báo có thư mới -> tải lại hộp thư ngay (real-time)
-                dashboardPanel.markNewMail();
+                if (dashboardPanel != null) {
+                    dashboardPanel.markNewMail();
+                    refreshInbox();
+                }
                 setStatus("Thư mới từ " + from + (subject.isEmpty() ? "" : ": " + subject));
-                refreshInbox();
+            }
+
+            @Override
+            public void onChatMessage(String from, String text) {
+                Toolkit.getDefaultToolkit().beep();
+                JOptionPane.showMessageDialog(MainFrame.this,
+                        "Tin nhắn mới từ " + from + ":\n" + text,
+                        "Tin nhắn chat",
+                        JOptionPane.INFORMATION_MESSAGE);
+                setStatus("Tin nhắn mới từ " + from + ": " + text);
             }
 
             @Override
@@ -51,7 +62,6 @@ public class MainFrame extends JFrame {
                 if (dashboardPanel != null) dashboardPanel.setUnreadChat(total);
             }
         });
-
         dashboardPanel = new DashboardPanel(
                 this::sendMail, this::refreshInbox, this::deleteMail, this::logout, chatPanel);
 

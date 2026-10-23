@@ -202,6 +202,7 @@ public class SmtpSession implements Runnable {
         for (String rcpt : rcptTo) {
             String user = UserStore.normalize(rcpt);
             MailStore.deliver(user, mailFrom, rcpt, subject, body);
+            MailStore.deliverSentCopy(authUser, mailFrom, rcpt, subject, body);
             System.out.println("[SMTP] Da luu thu " + mailFrom + " -> " + user);
             ChatHub.notifyNewMail(user, mailFrom, subject); // bao real-time cho client dang online
         }

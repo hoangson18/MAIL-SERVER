@@ -15,6 +15,7 @@ public class MailServer {
             Database.init();
             UserStore users = new UserStore();
             users.importLegacyIfEmpty(Config.LEGACY_USERS_FILE);
+            users.ensureDefaultMailboxes();
 
             Thread smtp = new Thread(new SmtpServer(users), "SMTP-Server");
             Thread pop3 = new Thread(new Pop3Server(users), "POP3-Server");

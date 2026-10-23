@@ -49,15 +49,15 @@ public final class ChatStore {
     public static List<Msg> history(String me, String peer) {
         boolean all = "*".equals(peer);
         String sql = all
-            ? """
-              SELECT s.username, NULL, m.content, m.sent_at FROM chat_messages m
-              JOIN users s ON s.id = m.sender_id
-              WHERE m.receiver_id IS NULL ORDER BY m.id DESC LIMIT 100"""
-            : """
-              SELECT s.username, r.username, m.content, m.sent_at FROM chat_messages m
-              JOIN users s ON s.id = m.sender_id JOIN users r ON r.id = m.receiver_id
-              WHERE (s.username = ? AND r.username = ?) OR (s.username = ? AND r.username = ?)
-              ORDER BY m.id DESC LIMIT 100""";
+    ? """
+      SELECT TOP 100 s.username, NULL, m.content, m.sent_at FROM chat_messages m
+      JOIN users s ON s.id = m.sender_id
+      WHERE m.receiver_id IS NULL ORDER BY m.id DESC"""
+    : """
+      SELECT TOP 100 s.username, r.username, m.content, m.sent_at FROM chat_messages m
+      JOIN users s ON s.id = m.sender_id JOIN users r ON r.id = m.receiver_id
+      WHERE (s.username = ? AND r.username = ?) OR (s.username = ? AND r.username = ?)
+      ORDER BY m.id DESC""";
         List<Msg> list = new ArrayList<>();
         try (Connection c = Database.get(); PreparedStatement ps = c.prepareStatement(sql)) {
             if (!all) { ps.setString(1, me); ps.setString(2, peer); ps.setString(3, peer); ps.setString(4, me); }

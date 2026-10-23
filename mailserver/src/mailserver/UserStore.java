@@ -80,6 +80,11 @@ public class UserStore {
                     ps.setLong(1, userId);
                     ps.executeUpdate();
                 }
+                try (PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO mailboxes(user_id, name) VALUES (?, 'SENT')")) {
+                    ps.setLong(1, userId);
+                    ps.executeUpdate();
+                }
                 c.commit();
                 System.out.println("[UserStore] Dang ky moi: " + u);
                 return null;
@@ -144,6 +149,43 @@ public class UserStore {
             return Base64.getEncoder().encodeToString(h);
         } catch (Exception e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** Dam bao tat ca user da co INBOX va SENT. Giu lai neu da ton tai. */
+    public void ensureDefaultMailboxes() {
+        try (Connection c = Database.get();
+             PreparedStatement ps = c.prepareStatement(
+                 "SELECT u.id, u.username FROM users u WHERE NOT EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.user_id = u.id AND mb.name = 'INBOX')")) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long userId = rs.getLong(1);
+                    try (PreparedStatement ins = c.prepareStatement(
+                            "INSERT INTO mailboxes(user_id, name) VALUES (?, 'INBOX')")) {
+                        ins.setLong(1, userId);
+                        ins.executeUpdate();
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new DbException(e.getMessage(), e);
+        }
+
+        try (Connection c = Database.get();
+             PreparedStatement ps = c.prepareStatement(
+                 "SELECT u.id FROM users u WHERE NOT EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.user_id = u.id AND mb.name = 'SENT')")) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long userId = rs.getLong(1);
+                    try (PreparedStatement ins = c.prepareStatement(
+                            "INSERT INTO mailboxes(user_id, name) VALUES (?, 'SENT')")) {
+                        ins.setLong(1, userId);
+                        ins.executeUpdate();
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new DbException(e.getMessage(), e);
         }
     }
 }
