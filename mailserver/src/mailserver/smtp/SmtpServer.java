@@ -1,14 +1,10 @@
 package mailserver.smtp;
 
-import mailserver.Config;
-import mailserver.TcpServer;
-import mailserver.UserStore;
+import mailserver.*;
 
-/** SMTP server: moi client 1 thread trong ExecutorService (xem TcpServer). */
+/** Server SMTP (gui thu): moi client 1 SmtpSession, xem TcpServer. */
 public class SmtpServer extends TcpServer {
     public SmtpServer(UserStore users) {
-        super("SMTP", Config.SMTP_PORT,
-              socket -> new SmtpSession(socket, users),
-              "421 Server qua tai, thu lai sau");
+        super("SMTP", Config.CONG_SMTP, socket -> new SmtpSession(socket, users), "421 Server qua tai, thu lai sau");
     }
 }

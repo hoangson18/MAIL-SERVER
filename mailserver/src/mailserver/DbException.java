@@ -1,6 +1,7 @@
 package mailserver;
 
-/** Loi CSDL (unchecked) de code goi khong phai bat SQLException khap noi. */
+/** Loi CSDL. La loi unchecked nen noi goi khong phai try/catch SQLException khap noi. */
 public class DbException extends RuntimeException {
-    public DbException(String message, Throwable cause) { super(message, cause); }
+    private static final long serialVersionUID = 1L;
+    public DbException(String loi, Throwable goc) { super(loi, goc); }
 }

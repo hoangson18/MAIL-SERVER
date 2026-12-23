@@ -1,129 +1,77 @@
 package mailclient.net;
 
 import java.io.*;
-import java.net.InetSocketAddress;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.concurrent.*;
 
 import mailclient.Config;
+import mailclient.model.Account;
 
 /**
- * Ket noi chat toi ChatServer. Co 1 thread doc rieng; moi su kien duoc bao qua Listener
- * (luu y: callback chay tren thread doc, khong phai EDT cua Swing).
+ * [FR10][FR11] Ket noi chat (cong 5000), giu mo suot phien lam viec.
+ *   1 luong doc : cho dong moi tu server roi bao cho Listener.
+ *   1 luong gui : gui lan luot tung dong, nho vay giao dien khong bi treo khi mang cham.
  */
 public class ChatClient implements Closeable {
-
+    /** Chu y: duoc goi tren luong doc, muon doi giao dien phai qua SwingUtilities.invokeLater. */
     public interface Listener {
-        void onUsers(Map<String, Boolean> users);                 // ten -> online?
-        void onPresence(String user, boolean online);
-        void onMessage(String from, String to, long time, String text, boolean history);
-        void onNewMail(String from, String subject);
-        void onError(String message);
-        void onClosed(String reason);
+        /** 1 dong tu server, vd nhan("MSG", "quoc son 1766480000000 xin chao"). */
+        void nhan(String lenh, String thamSo);
+        /** Mat ket noi. biDa = true: tai khoan vua dang nhap o may khac (KICK). */
+        void dong(String lyDo, boolean biDa);
     }
 
-    private Socket socket;
-    private BufferedReader in;
-    private BufferedWriter out;
-    private volatile boolean userClosed; // true khi chinh nguoi dung chu dong dong ket noi
+    private final Conn ketNoi;
+    private final ScheduledExecutorService luongGui = Executors.newSingleThreadScheduledExecutor(viec -> nen(viec, "chat-gui"));
+    private volatile boolean daDong;                     // chinh nguoi dung dong
 
-    /** Ket noi + dang nhap (dong bo). Nem IOException neu that bai. */
-    public void connect(String host, String user, String pass, Listener listener) throws IOException {
-        socket = new Socket();
-        socket.connect(new InetSocketAddress(host, Config.CHAT_PORT), Config.CONNECT_TIMEOUT);
-        socket.setKeepAlive(true);
-        socket.setSoTimeout(Config.SOCKET_TIMEOUT);
-        in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-        out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-
-        send("LOGIN " + user + " " + pass);
-        String reply = in.readLine();
-        if (reply == null) throw new IOException("Server đóng kết nối");
-        if (!reply.startsWith("OK")) {
-            close();
-            throw new IOException(reply.replaceFirst("^ERR\\s*", ""));
-        }
-        socket.setSoTimeout(0);
-
-        Thread reader = new Thread(() -> readLoop(listener), "chat-reader");
-        reader.setDaemon(true);
-        reader.start();
-    }
-
-    public synchronized void send(String line) throws IOException {
-        out.write(line.replace('\n', ' ').replace('\r', ' '));
-        out.write("\n");
-        out.flush();
-    }
-
-    private void readLoop(Listener l) {
-        String reason = "Mất kết nối tới server chat";
+    /** Ket noi va dang nhap; nem IOException neu that bai. */
+    public ChatClient(Account tk, Listener nghe) throws IOException {
+        ketNoi = new Conn(tk.mayChu(), "CHAT", Config.CONG_CHAT);
         try {
-            String line;
-            while ((line = in.readLine()) != null) {
-                String[] p = line.split(" ", 2);
-                String arg = p.length > 1 ? p[1] : "";
-                switch (p[0]) {
-                    case "USERS":
-                        l.onUsers(parseUsers(arg));
-                        break;
-                    case "ONLINE":
-                        l.onPresence(arg.trim(), true);
-                        break;
-                    case "OFFLINE":
-                        l.onPresence(arg.trim(), false);
-                        break;
-                    case "MSG":
-                    case "HIST": {
-                        String[] f = arg.split(" ", 4);   // from to time text
-                        if (f.length == 4) {
-                            try {
-                                l.onMessage(f[0], f[1], Long.parseLong(f[2]), f[3], p[0].equals("HIST"));
-                            } catch (NumberFormatException ignored) {}
-                        }
-                        break;
-                    }
-                    case "NEWMAIL": {
-                        String[] f = arg.split(" ", 2);
-                        l.onNewMail(f[0], f.length > 1 ? f[1] : "");
-                        break;
-                    }
-                    case "ERR":
-                        l.onError(arg);
-                        break;
-                    case "KICK":
-                        reason = arg;
-                        break;
-                    default:
-                        break; // OK, PONG, HISTEND...
-                }
+            if (tk.tls()) ketNoi.batTls("STARTTLS", "OK");
+            ketNoi.hoi("LOGIN " + tk.ten() + " " + tk.matKhau(), "OK");
+        } catch (IOException e) {
+            close();
+            throw e;
+        }
+        ketNoi.choToiDa(90_000);                         // 90 giay khong nghe gi (ke ca PONG) la da mat mang
+        luongGui.scheduleAtFixedRate(() -> gui("PING"), 30, 30, TimeUnit.SECONDS);
+        nen(() -> docMai(nghe), "chat-doc").start();
+    }
+
+    private static Thread nen(Runnable viec, String ten) {
+        Thread t = new Thread(viec, ten);
+        t.setDaemon(true);
+        return t;
+    }
+
+    public void gui(String dong) {
+        if (daDong) return;
+        luongGui.execute(() -> {
+            try { ketNoi.gui(dong); } catch (IOException e) { ketNoi.close(); }      // luong doc se bao mat ket noi
+        });
+    }
+
+    private void docMai(Listener nghe) {
+        String lyDo = "Mất kết nối tới server chat";
+        boolean biDa = false;
+        try {
+            while (true) {
+                String[] p = ketNoi.doc().split(" ", 2);
+                String thamSo = p.length > 1 ? p[1] : "";
+                if (p[0].equals("KICK")) { lyDo = "Tài khoản vừa đăng nhập ở nơi khác"; biDa = true; }
+                else nghe.nhan(p[0], thamSo);
             }
         } catch (IOException e) {
-            reason = "Mất kết nối: " + e.getMessage();
+            if (!daDong) nghe.dong(lyDo, biDa);
         } finally {
-            if (!userClosed) l.onClosed(reason);
+            close();
         }
     }
 
-    private static Map<String, Boolean> parseUsers(String arg) {
-        Map<String, Boolean> map = new LinkedHashMap<>();
-        for (String item : arg.split(",")) {
-            int colon = item.lastIndexOf(':');
-            if (colon > 0) map.put(item.substring(0, colon), item.substring(colon + 1).trim().equals("1"));
-        }
-        return map;
-    }
-
-    @Override
-    public void close() {
-        userClosed = true;
-        try {
-            if (socket != null) {
-                try { send("QUIT"); } catch (IOException ignored) {}
-                socket.close();
-            }
-        } catch (IOException ignored) {}
+    @Override public void close() {
+        daDong = true;
+        luongGui.shutdownNow();
+        ketNoi.close();
     }
 }

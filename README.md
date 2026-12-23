@@ -1,271 +1,265 @@
-# Mail Client/Server (SMTP + POP3 + Chat) — Java + SQL
+# QSMAIL — Mail Client/Server (SMTP + POP3 + Chat + UDP), Java + SQL Server
 
-Đồ án cuối kỳ Mạng máy tính. Gồm 2 project:
+Đồ án Lập trình mạng, viết bằng Java thuần (không dùng framework). Gồm 2 phần:
 
 ```
-mailserver/   Server: SMTP + POP3 + Chat, lưu dữ liệu bằng SQLite qua JDBC
-mailclient/   Client: giao diện Swing (Đăng nhập/Đăng ký -> Hộp thư | Trò chuyện)
+mailserver/   Server: SMTP, POP3, Chat (TCP) + tìm máy chủ, gọi thoại (UDP). Lưu dữ liệu ở SQL Server qua JDBC
+mailclient/   Client: giao diện Swing (Đăng nhập → Thư | Chat | Nhóm)
 ```
 
-| Dịch vụ | Cổng mặc định | Giao thức |
+| Dịch vụ | Cổng | Giao thức |
 |---|---|---|
-| SMTP (gửi thư) | 2525 | HELO/EHLO, AUTH PLAIN, MAIL FROM, RCPT TO, DATA, RSET, NOOP, QUIT |
-| POP3 (nhận thư) | 1100 | USER, PASS, STAT, LIST, UIDL, RETR, TOP, DELE, RSET, NOOP, QUIT + `REG` (đăng ký) |
-| Chat real-time | 5000 | Giao thức text tự định nghĩa (xem mục 6) |
+| SMTP (gửi thư) | TCP 2525 | RFC 5321 + `STARTTLS`, hẹn giờ gửi, lưu nháp |
+| POP3 (nhận thư) | TCP 1100 | RFC 1939 + `STLS`, đăng ký, sao, tạm ẩn, thùng rác |
+| Chat, báo thư mới, báo hiệu cuộc gọi | TCP 5000 | tự thiết kế, mỗi dòng 1 lệnh |
+| Tìm máy chủ, âm thanh cuộc gọi | UDP 5001 | tự thiết kế |
+| Cổng chung cho client ở mạng khác | TCP 5002 | dòng đầu là tên dịch vụ, sau đó như trên (mục 5) |
+
+> **Đi thi hoặc cần tìm code nằm ở đâu: mở [TRA_CUU_DI_THI.md](TRA_CUU_DI_THI.md).**
 
 ---
 
-## 1. Chạy thử nhanh (cần JDK 17 trở lên)
+## 1. Chạy
 
-**Server** (máy 1):
-```bash
-cd mailserver
-./build.sh        # Windows: build.bat
-./run.sh          # Windows: run.bat
-```
-Lần chạy đầu server tự tạo file `mailserver.db`, và **tự nhập các tài khoản trong `users.txt` cũ** (son, ban, test, sos111) vào CSDL.
+Chạy hẳn trong VS Code, không phải bấm file nào khác. Cần tiện ích **Extension Pack for Java** và **JDK 17 trở lên**. Riêng máy làm server cần thêm **SQL Server Express** (xem mục 2, chỉ làm 1 lần).
 
-**Client** (máy 2, hoặc mở thêm nhiều cửa sổ để thử nhiều client):
-```bash
-cd mailclient
-./build.sh        # Windows: build.bat
-./run.sh          # Windows: run.bat
-```
-Ở màn hình đăng nhập, nhập **IP của máy chạy server** (cùng máy thì dùng `127.0.0.1`).
+1. **File → Open Folder**, chọn đúng thư mục `mail-project`. VS Code hỏi có tin tác giả của thư mục không thì chọn **Yes**. Lần đầu phải nạp dự án nên hơi lâu.
 
-**Chạy trên 2 máy:** mở firewall máy server cho 3 cổng 2525, 1100, 5000
-(Linux: `sudo ufw allow 2525 && sudo ufw allow 1100 && sudo ufw allow 5000`; Windows: cho phép Java qua Windows Defender Firewall hoặc tạo Inbound Rule cho 3 cổng này). Xem IP máy server bằng `ip a` (Linux) hoặc `ipconfig` (Windows).
+   Máy chưa có code thì bấm `Ctrl+Shift+P`, chọn **Git: Clone**, dán địa chỉ kho GitHub này, chọn chỗ lưu rồi bấm **Open**. Thư mục tải về tên là `MAIL-SERVER`, dùng y như `mail-project`.
+2. Bấm `Ctrl+Shift+D`, chọn ở ô phía trên rồi bấm ▷:
 
-Đổi cổng (ví dụ dùng cổng chuẩn 25/110, cần quyền root trên Linux):
-```bash
-./run.sh -Dsmtp.port=25 -Dpop3.port=110       # server
-./run.sh -Dsmtp.port=25 -Dpop3.port=110       # client phải đổi tương ứng
+   | Chọn | Kết quả |
+   |---|---|
+   | **1. MailServer** | chạy server; chờ dòng `=== Mail Server dang chay ===` ở tab TERMINAL |
+   | **2. MailClient** | mở một cửa sổ client; bấm ▷ lần nữa thì có thêm một cửa sổ |
+   | **3. Mở 5 MailClient** | mở 5 cửa sổ cùng lúc để thử nhiều người trên một máy |
+
+   Cũng có thể mở file `MailServer.java` hoặc `MailClient.java` rồi bấm ▷ (*Run Java*) ở góc trên bên phải.
+3. Ở màn hình đăng nhập: cùng máy thì để `127.0.0.1`; khác máy thì xem mục 3.
+
+Đừng xóa `.project` và `.classpath`: nhờ hai file này VS Code mới biết code nằm trong `mailserver/src` và `mailclient/src`.
+
+Máy không có VS Code thì bấm đúp `chay-server.bat` và `chay-client.bat`.
+
+Lần chạy đầu, server tự tạo CSDL, các bảng, chứng chỉ TLS (`mailserver/qsmail.p12`) và nạp tài khoản mẫu trong `mailserver/users.txt`.
+
+Đổi cổng không cần sửa code: thêm dòng dưới đây vào cả **1. MailServer** và **2. MailClient** trong `.vscode/launch.json` (chạy bằng `.bat` thì viết `-Dsmtp.port=25 -Dpop3.port=110` sau tên file):
+
+```json
+"vmArgs": "-Dsmtp.port=25 -Dpop3.port=110"
 ```
 
 ---
 
-## 2. Kết nối SQL (SQLite qua JDBC)
+## 2. Cài đặt SQL Server
 
-### 2.1 Cách hoạt động
+**Cách nhanh:** đăng nhập Windows bằng tài khoản đã cài SQL Server, bấm đúp `mailserver/cai-dat-csdl.bat`. Script tạo CSDL `MailDB` và tài khoản SQL `mailapp` (mật khẩu ngẫu nhiên, chỉ có quyền trong `MailDB`), rồi ghi vào `mailserver/cauhinh.properties`.
 
-Server dùng **SQLite** vì không cần cài đặt gì: driver là file `mailserver/lib/sqlite-jdbc.jar` (đã kèm sẵn) và CSDL là một file `mailserver.db` nằm cạnh nơi chạy server. Lệnh `run.sh` đã có `-cp "out:lib/*"` để nạp driver.
+**Dùng tài khoản có sẵn** (ví dụ `sa`): tự tạo file `mailserver/cauhinh.properties`, không phải sửa code:
 
-Toàn bộ chỗ nối vào CSDL nằm ở `Database.java`:
-
-```java
-Class.forName("org.sqlite.JDBC");                       // nạp driver
-Connection c = DriverManager.getConnection("jdbc:sqlite:mailserver.db");
+```properties
+db.user=sa
+db.pass=mat_khau_cua_ban
+# Chi can khi khac mac dinh:
+# db.host=localhost\SQLEXPRESS
+# db.name=MailDB
 ```
 
-Các class khác chỉ gọi `Database.get()` rồi dùng JDBC chuẩn với `PreparedStatement` (chống SQL injection), ví dụ trong `MailStore.java`:
+File này là của riêng từng máy và không được đưa lên git. Không có file thì server dùng giá trị mặc định trong `mailserver/.../Config.java`.
 
-```java
-try (Connection c = Database.get();
-     PreparedStatement ps = c.prepareStatement("SELECT ... FROM mails WHERE ... = ?")) {
-    ps.setString(1, username);
-    try (ResultSet rs = ps.executeQuery()) { while (rs.next()) { ... } }
-}
-```
+SQL Server phải bật *Mixed Mode* (cho đăng nhập bằng tài khoản SQL) và giao thức TCP/IP. **Không** cần bật dịch vụ SQL Browser: server tự đọc số cổng trong Registry.
 
-Mỗi thao tác mở một `Connection` riêng nên an toàn khi nhiều thread (nhiều client) chạy cùng lúc; SQLite được bật chế độ WAL và `busy_timeout` để nhiều client ghi đồng thời không bị lỗi "database is locked".
-
-### 2.2 Cấu trúc CSDL
-
-```
-users (id, username UNIQUE, password_hash, salt, created_at)
-   │ 1
-   ├──< mailboxes (id, user_id -> users, name = 'INBOX')
-   │        │ 1
-   │        └──< mails (id, mailbox_id -> mailboxes, sender, recipient, subject, body, sent_at)
-   │
-   └──< chat_messages (id, sender_id -> users, receiver_id -> users | NULL = chat chung, content, sent_at, delivered)
-```
-
-- Mật khẩu **không lưu thô**: lưu `PBKDF2-HMAC-SHA256` + salt ngẫu nhiên riêng cho từng tài khoản.
-- Đăng ký tài khoản mới tự tạo mailbox `INBOX` cho tài khoản đó (cùng một transaction).
-- `chat_messages.delivered = 0` là tin gửi cho người đang offline; khi họ đăng nhập server sẽ giao và đánh dấu `1`.
-
-### 2.3 Xem / kiểm tra dữ liệu
-
-Dùng **DB Browser for SQLite** (miễn phí) mở file `mailserver.db`, hoặc dòng lệnh:
-
-```bash
-sqlite3 mailserver.db
-sqlite> SELECT id, username, created_at FROM users;
-sqlite> SELECT u.username AS nguoi_nhan, m.sender, m.subject, m.sent_at
-        FROM mails m JOIN mailboxes b ON b.id = m.mailbox_id
-                     JOIN users u ON u.id = b.user_id
-        ORDER BY m.id DESC;
-sqlite> SELECT s.username AS tu, r.username AS den, c.content
-        FROM chat_messages c JOIN users s ON s.id = c.sender_id
-                             LEFT JOIN users r ON r.id = c.receiver_id;
-```
-Muốn reset toàn bộ dữ liệu: dừng server, xóa `mailserver.db*`, chạy lại.
-
-### 2.4 Đổi sang MySQL (nếu đề tài bắt buộc MySQL)
-
-> Lưu ý: phần SQLite đã được test đầy đủ. Phần MySQL dưới đây là hướng dẫn chuyển đổi, **mình chưa chạy thử trên MySQL thật**, bạn nên thử và đối chiếu khi chuyển.
-
-1. Tạo CSDL và bảng trong MySQL:
-```sql
-CREATE DATABASE mailserver CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE mailserver;
-
-CREATE TABLE users (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  username VARCHAR(32) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
-  salt VARCHAR(64) NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
-
-CREATE TABLE mailboxes (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  user_id BIGINT NOT NULL,
-  name VARCHAR(32) NOT NULL DEFAULT 'INBOX',
-  UNIQUE (user_id, name),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE mails (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  mailbox_id BIGINT NOT NULL,
-  sender VARCHAR(255) NOT NULL,
-  recipient VARCHAR(255) NOT NULL,
-  subject VARCHAR(500) NOT NULL DEFAULT '',
-  body MEDIUMTEXT NOT NULL,
-  sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_mails_mailbox (mailbox_id),
-  FOREIGN KEY (mailbox_id) REFERENCES mailboxes(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE chat_messages (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  sender_id BIGINT NOT NULL,
-  receiver_id BIGINT NULL,
-  content TEXT NOT NULL,
-  sent_at BIGINT NOT NULL,
-  delivered TINYINT NOT NULL DEFAULT 0,
-  INDEX idx_chat_pair (sender_id, receiver_id),
-  INDEX idx_chat_pending (receiver_id, delivered),
-  FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
-  FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-```
-2. Tải **MySQL Connector/J** (file `mysql-connector-j-x.y.z.jar`) bỏ vào `mailserver/lib/` (có thể xóa `sqlite-jdbc.jar`).
-3. Sửa `Database.java`:
-   - `Class.forName("com.mysql.cj.jdbc.Driver");`
-   - `DriverManager.getConnection("jdbc:mysql://localhost:3306/mailserver?useUnicode=true&characterEncoding=UTF-8", "root", "mat_khau")`
-   - Bỏ 2 lệnh `PRAGMA` trong `get()`, và bỏ toàn bộ phần tạo bảng trong `init()` (đã tạo ở bước 1).
-4. Sửa 2 chỗ SQL riêng của SQLite:
-   - `MailStore.deliver()`: thay `datetime('now','localtime')` bằng `NOW()`.
-   - `UserStore.register()`: thay điều kiện `e.getMessage().contains("UNIQUE")` bằng `e.getErrorCode() == 1062` (lỗi trùng khóa của MySQL).
-5. Build lại và chạy như bình thường. Các câu SQL còn lại (JOIN, `INSERT ... SELECT`, `LIMIT`) là SQL chuẩn dùng được trên cả hai.
+| Server báo lỗi | Nguyên nhân, cách xử lý |
+|---|---|
+| `Login failed for user 'sa'` | Sai mật khẩu hoặc tài khoản `sa` đang bị khóa. Chạy `cai-dat-csdl.bat` |
+| `The TCP/IP connection to the host ... has failed` | SQL Server chưa chạy, hoặc chưa bật TCP/IP trong *SQL Server Configuration Manager* |
+| `Khong thay driver JDBC` | Thiếu file `mailserver/lib/mssql-jdbc-12.8.1.jre11.jar` |
+| `Address already in use` | Server đang chạy ở cửa sổ khác, hoặc cổng bị chương trình khác chiếm |
 
 ---
 
-## 3. Đa luồng, đa client
+## 3. Chạy trên nhiều máy
 
-Cả 3 dịch vụ dùng chung class `TcpServer`: một thread lắng nghe `accept()`, mỗi client nhận được đưa vào một **`ThreadPoolExecutor`** (tối đa `Config.MAX_CLIENTS = 200` client đồng thời cho mỗi dịch vụ). Khi vượt ngưỡng, server trả lời "quá tải" rồi đóng kết nối đó thay vì để các client khác bị nghẽn. SMTP/POP3 có timeout 5 phút để giải phóng phiên/khóa mailbox của client bị treo.
+Client tự chọn đường đi theo địa chỉ gõ ở màn hình đăng nhập:
 
-Kết quả test (xem mục 8): 50 đăng ký, 150 thư và 50 phiên chat chạy đồng thời đều không mất dữ liệu; 230 kết nối POP3 cùng lúc thì 200 được phục vụ, 30 bị từ chối gọn.
+| | Khác mạng (qua Internet) | Cùng mạng LAN hoặc Wi-Fi |
+|---|---|---|
+| Ô **Địa chỉ máy chủ** | tên miền của máy server, ví dụ `qsmail.abc.ts.net` | IP của máy server, hoặc bấm **Tìm máy chủ** |
+| Đường đi | mọi dịch vụ dùng chung cổng 443, luôn mã hóa TLS | nối thẳng tới cổng 2525, 1100, 5000, 5001 |
+| Máy server cần | Tailscale (miễn phí) | cho Java qua tường lửa |
+| Máy client cần | có Internet | chung mạng với máy server |
 
-## 4. Luồng của client
+### 3.1 Khác mạng: mỗi máy một mạng, kể cả máy ảo Linux
+
+**Chuẩn bị, làm 1 lần trên máy server**
+
+1. Cài [Tailscale](https://tailscale.com/download), đăng nhập bằng tài khoản Google **cá nhân**. Tài khoản của trường có thể phải chờ quản trị viên duyệt.
+2. Bấm đúp `mailserver/mo-internet.bat`. Lần đầu nó in ra một địa chỉ web: mở địa chỉ đó, bấm **Enable**, rồi chạy lại file. Tên miền của máy được ghi vào `mailserver/cauhinh.properties`.
+3. Chỉ khi có máy client không dùng VS Code (ví dụ máy ảo Linux): bấm đúp `dong-goi-client.bat` để tạo `CHO_MAY_KIA.zip` (khoảng 24 MB, đã điền sẵn tên miền). Sửa code client thì chạy lại file này.
+
+**Mỗi lần dùng**
+
+1. Máy server chạy **1. MailServer** trong VS Code. Server in ra dòng `Client o mang khac nhap dia chi: ...`.
+2. Kiểm tra: dùng điện thoại đang bật 4G mở `https://<tên miền>`, thấy dòng "QSMAIL server đang chạy" là được.
+3. Máy client có VS Code: mở thư mục `mail-project` (cùng phiên bản với máy server), chạy **2. MailClient**, gõ tên miền vào ô **Địa chỉ máy chủ**. Đăng nhập được một lần thì các lần sau client tự điền.
+4. Máy client không có VS Code: chép `CHO_MAY_KIA.zip` sang và giải nén hết ra:
+   - **Windows:** bấm đúp `MO_CLIENT.bat`, không cần cài Java. Muốn nhiều cửa sổ thì bấm nhiều lần.
+   - **Linux** (ví dụ máy ảo Ubuntu): mở Terminal trong thư mục `Linux`, gõ `bash mo-client.sh 5` để mở 5 cửa sổ. Máy chưa có Java thì script tự cài và hỏi mật khẩu của máy Linux, nên chạy thử một lần trước hôm thi. Từ lần sau chỉ cần bấm phím Windows, gõ `qsmail` rồi Enter để mở một cửa sổ, không phải chạy file nào.
+
+Máy client không cần Tailscale, SQL Server hay file `mailserver/cauhinh.properties` (file này chứa mật khẩu SQL, đừng gửi cho ai).
+
+**Vì sao làm được:** máy server thường nằm sau NAT nên máy ở mạng khác không gọi thẳng vào được. Tailscale Funnel giữ sẵn một đường từ máy server ra ngoài, cấp cho nó một tên miền công khai, rồi chuyển mọi kết nối tới tên miền đó về cổng 5002 của máy server.
+
+**Nên biết**
+
+- Server đang chạy thì ai biết tên miền cũng tới được màn hình đăng nhập. Không dùng nữa thì tắt server; muốn đóng hẳn đường vào từ Internet thì chạy `mailserver\mo-internet.bat tat`.
+- Phòng không có Internet thì dùng mục 3.2, hoặc bật 4G trên điện thoại rồi phát Wi-Fi.
+- Đo ngày 23/12/2026: đăng nhập lần đầu với 40 thư mất 2,5 giây, tiếng gọi trễ khoảng 0,1 giây, 40 client vào cùng lúc vẫn nhận đủ tin. Gửi tệp 9 MB mất 25 đến 50 giây, tải về 7 đến 10 giây.
+- Đã thử trên máy ảo Ubuntu 22.04, Java 17: 8 client cùng lúc, mỗi client dùng khoảng 110 MB RAM. Phông emoji màu của Ubuntu thì Java không vẽ được, nên hình nào không vẽ được sẽ hiện tên, ví dụ 🔥 thành `:fire:`.
+- Mỗi cửa vào của Funnel giữ được 20 kết nối cùng lúc (số tự đo, Tailscale không công bố). Client chọn ngẫu nhiên trong 8 cửa và tự đổi khi gặp cửa đầy. Mỗi cửa sổ client giữ 1 kết nối, đang gọi thì 2.
+- `mo-internet.bat` cho Tailscale chạy nền (unattended): tắt ứng dụng Tailscale ở khay đồng hồ thì client vẫn vào được. Nếu không có chế độ này, tắt ứng dụng là mọi client ở mạng khác mất kết nối.
+- Tailscale bắt đăng nhập lại sau 180 ngày. Vừa bật xong thì chờ khoảng 1 phút địa chỉ mới vào được.
+- Dự phòng khi Tailscale trục trặc: cài [Radmin VPN](https://www.radmin-vpn.com/) trên các máy Windows, cho vào chung một mạng, rồi gõ IP `26.x.x.x` của máy server như trong mạng LAN.
+
+### 3.2 Cùng mạng LAN hoặc Wi-Fi
+
+Lần đầu chạy server, Windows hỏi có cho Java dùng mạng không: chọn **Allow**. Nếu lỡ bấm Cancel thì mở cổng bằng tay (PowerShell, *Run as administrator*, trên máy server):
+
+```powershell
+New-NetFirewallRule -DisplayName "QSMAIL TCP" -Direction Inbound -Protocol TCP -LocalPort 2525,1100,5000 -Action Allow
+```
+```powershell
+New-NetFirewallRule -DisplayName "QSMAIL UDP" -Direction Inbound -Protocol UDP -LocalPort 5001 -Action Allow
+```
+
+Nút **Tìm máy chủ** dùng UDP broadcast nên chỉ thấy server trong cùng mạng LAN; trong máy ảo (mạng kiểu NAT) thì phải gõ IP. Một số Wi-Fi công cộng chặn broadcast hoặc chặn các máy nhìn thấy nhau; khi đó hãy gõ IP, dùng tên miền như mục 3.1, hoặc cho các máy vào chung một điểm phát của điện thoại.
+
+---
+
+## 4. Kiến trúc
 
 ```
-AuthPanel (Đăng nhập | Đăng ký)
-   └─ đăng nhập thành công ─> DashboardPanel
-         ├─ Tab "Hộp thư"
-         │    ├─ Soạn thư        (gửi qua SMTP, nhiều người nhận cách nhau bằng dấu phẩy)
-         │    └─ Hộp thư đến     (POP3: xem, Làm mới, Trả lời, Xóa)
-         └─ Tab "Trò chuyện"     (danh sách online/offline, chat riêng, chat chung "Tất cả")
+MailServer.main
+ ├─ TcpServer "SMTP"  ─┐  mỗi dịch vụ: 1 thread accept + pool tối đa 200 thread, mỗi client 1 thread.
+ ├─ TcpServer "POP3"  ─┤  Quá 200 client thì trả lời "ban" rồi đóng, không để client khác bị nghẽn.
+ ├─ TcpServer "CHAT"  ─┘  Mỗi client = 1 Session: đọc 1 dòng → xuLy(lệnh) → trả lời
+ ├─ CongInternet          Cổng 5002, chỉ nghe trong máy. Client ở mạng khác vào đây qua đường hầm Tailscale:
+ │                        đọc dòng đầu (SMTP | POP3 | CHAT | VOICE) rồi giao cho đúng loại Session ở trên
+ ├─ UdpServer             1 thread, không kết nối
+ └─ DelayedSender         1 thread, 5 giây quét thư hẹn giờ 1 lần
+
+Client:  ui (vẽ màn hình) → *Controller (xử lý) → net (Conn, SmtpClient, Pop3Client, ChatClient, VoiceClient) → server
+         Conn: gõ IP thì nối thẳng, gõ tên miền thì đi qua Internet (lớp Internet).
+         Mọi việc gọi mạng chạy ở luồng nền (SwingWorker) nên giao diện không bị treo.
 ```
-Khi có thư mới gửi tới, server đẩy thông báo qua kênh chat nên hộp thư của người nhận **tự làm mới** và tab hiện nhãn "(mới)". Tin nhắn chưa đọc hiện số trên tab "Trò chuyện" và cạnh tên người gửi.
 
-## 5. Thử SMTP / POP3 bằng telnet
+Khi có thư mới, SMTP báo cho `ChatHub`, `ChatHub` đẩy lệnh `NEWMAIL` xuống người nhận đang online, client của họ tự tải lại hộp thư.
 
-SMTP **bắt buộc đăng nhập** (`AUTH PLAIN`) và `MAIL FROM` phải trùng tài khoản đã đăng nhập (chống giả mạo người gửi). Chuỗi base64 của `\0son\01234` là `AHNvbgAxMjM0` (tạo bằng `printf '\0son\01234' | base64`).
+---
+
+## 5. Giao thức
+
+### SMTP — cổng 2525
+
+`EHLO` → (`STARTTLS`) → `AUTH PLAIN` → `MAIL FROM` → `RCPT TO` (nhiều lần) → `DATA` → nội dung → `.` → `QUIT`
+
+- Bắt buộc `AUTH`, và `MAIL FROM` phải trùng tài khoản đã đăng nhập (chống giả mạo, mã 553).
+- Người nhận không tồn tại hoặc ngoài domain `mailclient.local`: mã 550. Phần chữ quá 1 MB hoặc tệp quá 10 MB: mã 552.
+- Hẹn giờ: `MAIL FROM:<son> HOLDUNTIL=2026-12-31T01:00:00Z` (RFC 4865, giờ UTC). Lưu nháp: `SAVE [id]`.
+
+### POP3 — cổng 1100
+
+| Trạng thái | Lệnh |
+|---|---|
+| AUTHORIZATION | `USER`, `PASS`, `STLS`, `REG ten matkhau`, `FORGOT ten`, `CHPASS ten cu moi` |
+| TRANSACTION | `STAT`, `LIST`, `UIDL`, `RETR`, `TOP`, `DELE`, `RSET`, `NOOP` |
+| — lệnh mở rộng | `XSTATE`, `XSTAR uid 0\|1`, `XSNOOZE uid ms`, `XMOVE uid INBOX\|TRASH\|DRAFTS`, `XRESTORE uid`, `XEMPTYTRASH`, `ATTACH id` |
+| UPDATE | `QUIT`: lúc này thư đã `DELE` mới bị xóa thật |
+
+Client gửi liền 50 lệnh `RETR` rồi mới đọc trả lời (pipelining), nhờ vậy server ở xa vẫn tải nhanh.
+
+### Chat — cổng 5000
+
+| Client gửi | Server trả / đẩy xuống |
+|---|---|
+| `LOGIN ten matkhau` | `OK LOGIN`, `USERS an:1,binh:0`, rồi các tin chưa nhận |
+| `MSG den noidung` / `ALL noidung` | `MSG tu den luc noidung` (`den` = `*` nếu gửi cho mọi người) |
+| `HISTORY ten` / `HISTORY *` | `HIST ...` nhiều dòng, rồi `HISTEND ten` |
+| `GCREATE a,b ten` / `GADD id a,b` / `GLEAVE id` | `GINFO id thanhvien ten`, `GOPEN id`, `GGONE id` |
+| `GMSG id noidung` / `GHISTORY id` | `GMSG id tu luc loai noidung` / `GHIST ...`, `GHISTEND id` |
+| `CALL ten` / `ACCEPT` / `HANGUP` | `CALL tu`, `CALLOK ten ma`, `CALLEND ten` |
+| `PING` / `QUIT` / `STARTTLS` | `PONG` |
+| *(server tự đẩy)* | `ONLINE ten`, `OFFLINE ten`, `NEWMAIL tu tieude`, `MAILSENT tieude`, `KICK lydo` |
+
+### UDP — cổng 5001
+
+- Tìm máy chủ: client phát broadcast `QSMAIL?`, server trả lời `QSMAIL! <tên máy>`.
+- Gọi thoại: mỗi 20 ms 1 gói = 8 byte mã cuộc gọi + 320 byte âm thanh (8 kHz, 16 bit). Server đối chiếu mã rồi chuyển cho bên kia.
+
+### Cổng cho client ở mạng khác — cổng 5002
+
+Client nối TLS tới cổng 443 của tên miền, đường hầm chuyển về cổng 5002 của máy server:
+
+- Dòng đầu là tên dịch vụ: `SMTP`, `POP3`, `CHAT` hoặc `VOICE <mã cuộc gọi>`. Từ dòng sau nói chuyện y như khi nối thẳng.
+- Trước dòng đó đường hầm chèn thêm `PROXY TCP4 <IP client> ...` để server biết IP thật (PROXY protocol v1).
+- `VOICE`: các gói 320 byte nối tiếp nhau trên TCP, vì đường hầm không cho UDP đi qua. Mạng chậm thì bỏ bớt gói cũ để tiếng không trễ dần.
+- `GET`: trình duyệt mở tên miền thì nhận 1 dòng chữ báo server đang chạy.
+
+### Thử bằng tay
+
+Windows không bật sẵn `telnet`; bật một lần bằng PowerShell quyền quản trị: `dism /online /Enable-Feature /FeatureName:TelnetClient`.
+Chuỗi sau `AUTH PLAIN` là base64 của `\0ten\0matkhau`:
+
+```powershell
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("`0son`0matkhau"))
+```
 
 ```
-telnet 127.0.0.1 2525
-HELO test
-AUTH PLAIN AHNvbgAxMjM0
-MAIL FROM:<son>
-RCPT TO:<ban>
-DATA
-Subject: Thu thu
-(dòng trống)
-Noi dung.
+telnet 127.0.0.1 2525          telnet 127.0.0.1 1100
+EHLO may                       USER ban
+AUTH PLAIN <chuỗi base64>      PASS <mật khẩu>
+MAIL FROM:<son>                STAT
+RCPT TO:<ban>                  LIST
+DATA                           RETR 1
+Subject: Thu tu telnet         DELE 1
+                               QUIT
+Xin chao
 .
 QUIT
 ```
+
+Wireshark: bắt ở *Adapter for loopback traffic capture* (cùng máy) hoặc card Wi-Fi, lọc `tcp.port == 2525`. Không bật TLS thì đọc được cả nội dung lẫn mật khẩu; tick **Mã hóa kết nối (TLS)** ở màn hình đăng nhập thì chỉ thấy dữ liệu đã mã hóa.
+
+---
+
+## 6. Cơ sở dữ liệu
+
 ```
-telnet 127.0.0.1 1100
-USER ban
-PASS 1234
-STAT
-LIST
-UIDL
-RETR 1
-DELE 1
-QUIT          <- thư chỉ bị xóa thật khi QUIT
+users ──< mailboxes (INBOX, SENT, DRAFTS, TRASH, SCHEDULED) ──< mails ──< attachments
+users ──< chat_messages (receiver_id NULL = gửi mọi người, delivered = 0: người nhận đang offline)
+chat_groups ──< group_members (last_msg_id = tin cuối đã nhận) >── users
+chat_groups ──< group_messages
 ```
-Đăng ký bằng lệnh: `REG <username> <password>` (username 2–32 ký tự a-z, 0-9, `. _ -`; mật khẩu tối thiểu 4 ký tự, không có khoảng trắng).
 
-## 6. Giao thức chat
+Mật khẩu không lưu thô: lưu PBKDF2-HMAC-SHA256 kèm salt riêng cho từng tài khoản. Xem dữ liệu bằng SSMS hoặc `sqlcmd`:
 
-Mỗi dòng là một lệnh, UTF-8.
+```sql
+SELECT id, username, created_at FROM users;
 
-| Client → Server | Ý nghĩa |
-|---|---|
-| `LOGIN <user> <pass>` | đăng nhập (→ `OK LOGIN` hoặc `ERR ...`) |
-| `MSG <đến> <nội dung>` | chat riêng |
-| `ALL <nội dung>` | chat chung cho mọi người đang online |
-| `HISTORY <peer>` hoặc `HISTORY *` | lấy 100 tin gần nhất từ CSDL |
-| `USERS`, `PING`, `QUIT` | danh sách người dùng, giữ kết nối, thoát |
+SELECT u.username AS chu_hop_thu, b.name AS thu_muc, m.sender, m.subject, m.sent_at
+FROM mails m JOIN mailboxes b ON b.id = m.mailbox_id JOIN users u ON u.id = b.user_id
+ORDER BY m.id DESC;
 
-| Server → Client | Ý nghĩa |
-|---|---|
-| `MSG <từ> <đến> <epochMs> <nội dung>` | tin nhắn (đến = `*` nếu chat chung) |
-| `USERS a:1,b:0` | danh sách người dùng (1 = online) |
-| `ONLINE <u>` / `OFFLINE <u>` | có người vào/ra |
-| `NEWMAIL <từ> <tiêu đề>` | có thư mới |
-| `KICK <lý do>` | tài khoản vừa đăng nhập ở nơi khác |
+SELECT s.username AS tu, ISNULL(r.username, '*') AS den, c.content, c.delivered
+FROM chat_messages c JOIN users s ON s.id = c.sender_id LEFT JOIN users r ON r.id = c.receiver_id;
+```
 
-Tin gửi cho người offline được lưu trong CSDL và giao ngay khi họ đăng nhập lại. Mỗi tài khoản chỉ có 1 phiên chat; đăng nhập lần 2 sẽ đá phiên cũ.
+---
 
-## 7. Những thay đổi so với bản cũ
+## 7. Giới hạn đã biết
 
-**Server**
-- Thay `users.txt` + file `.eml` bằng CSDL SQLite (JDBC): bảng `users`, `mailboxes`, `mails`, `chat_messages`. Mật khẩu được băm.
-- Mới: Chat server (cổng 5000), thông báo thư mới real-time.
-- Mới: `AUTH PLAIN` cho SMTP; lệnh `UIDL`, `TOP` cho POP3.
-- Thread pool có giới hạn + từ chối khi quá tải (trước đây `newCachedThreadPool` không giới hạn).
-- SMTP tách `Subject` đúng chỗ (bản cũ để `Subject` lẫn trong phần nội dung nên client phải đoán).
-- Sửa: `REG` nay kiểm tra định dạng username/mật khẩu; chỉ cho gửi tới domain `mailclient.local`.
-
-**Client**
-- Giao diện 2 tab chính: **Hộp thư** (Soạn thư, Hộp thư đến) và **Trò chuyện**.
-- Thêm: Trả lời, Xóa thư (xóa theo UID nên không xóa nhầm thư khác), gửi nhiều người nhận.
-- Mail model gọn lại, bỏ đoạn đoán "khối header thứ hai".
-
-**Lưu ý tương thích**
-- Client cũ **không** gửi được thư tới server mới vì thiếu `AUTH`; hãy dùng client trong bộ này.
-- Thư `.eml` cũ trong `mailboxes/` **không** được nhập vào CSDL (chỉ nhập tài khoản). Nếu cần giữ, hãy gửi lại hoặc nhờ mình viết thêm bước nhập.
-
-## 8. Đã kiểm thử
-
-Đã build bằng JDK 21 và chạy test tự động trên server thật:
-- SMTP: chưa AUTH bị chặn, sai mật khẩu bị từ chối, giả mạo người gửi bị chặn, người nhận không tồn tại / domain ngoài bị `550`, tiếng Việt và dòng bắt đầu bằng dấu `.` nguyên vẹn.
-- POP3: `STAT/LIST/UIDL/RETR/TOP`, `DELE` + `RSET`, thư chỉ bị xóa khi `QUIT`, phiên thứ 2 cùng user bị `IN-USE`.
-- Chat: tin riêng/chung real-time, tin offline được giao khi đăng nhập, lịch sử từ CSDL, đá phiên cũ, push `NEWMAIL`.
-- Tải: 50 đăng ký + 150 thư + 50 chat đồng thời, 230 kết nối vượt ngưỡng.
-- Client: lớp mạng (SMTP/POP3/Chat) chạy với server thật; giao diện được render và kiểm tra ở chế độ headless.
-
-**Chưa kiểm thử:** cửa sổ Swing thật trên màn hình (môi trường mình không có display), và MySQL. Bạn hãy chạy thử trên máy của bạn.
-
-## 9. Giới hạn đã biết
-
-- Mật khẩu đi qua mạng dạng thô (SMTP AUTH PLAIN, POP3 PASS, chat LOGIN) vì không có TLS; phù hợp môi trường học tập/LAN, không dùng ngoài Internet.
-- POP3 chỉ phục vụ INBOX; chưa có thư mục "Đã gửi", chưa hỗ trợ đính kèm.
-- Mỗi thư tối đa 1 MB.
+- **Quên mật khẩu** đặt lại thành `Admin123` mà không xác minh, nên ai biết tên đăng nhập cũng làm được. Vì vậy server chỉ nhận lệnh này từ client cùng mạng, từ Internet thì từ chối.
+- Trong mạng LAN, TLS tắt sẵn để còn minh họa bằng Wireshark; chứng chỉ là tự ký: lần đầu client ghi nhớ dấu vân tay, lần sau khác thì từ chối (giống SSH); âm thanh cuộc gọi (UDP) chưa mã hóa. Qua Internet thì mọi thứ đều mã hóa, kể cả âm thanh.
+- Đường qua Internet dựa vào dịch vụ miễn phí của Tailscale, tốc độ thay đổi theo lúc.
+- Chỉ gửi trong domain `mailclient.local`, chưa tra DNS MX để gửi ra Internet.
+- Mỗi tài khoản chỉ có 1 phiên POP3 và 1 phiên chat cùng lúc (đăng nhập nơi khác thì phiên chat cũ bị ngắt).

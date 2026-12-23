@@ -3,22 +3,22 @@
     "configurations": [
         {
             "type": "java",
-            "name": "▶ MailServer",
+            "name": "1. MailServer",
             "request": "launch",
-            "mainClass": "mailserver.MailServer",
-            "projectName": "mail-project_cf6eb703",
-            "classPaths": [
-                "$Auto",
-                "C:/java-libs/mssql-jdbc-12.8.1.jre11.jar"
-            ]
+            "mainClass": "mailserver.MailServer"
         },
         {
             "type": "java",
-            "name": "▶ MailClient",
+            "name": "2. MailClient",
             "request": "launch",
             "mainClass": "mailclient.MailClient",
-            "projectName": "mail-project_cf6eb703",
-            "classPaths": ["$Auto"]
+            "suppressMultipleSessionWarning": true
+        }
+    ],
+    "compounds": [
+        {
+            "name": "3. Mở 5 MailClient",
+            "configurations": ["2. MailClient", "2. MailClient", "2. MailClient", "2. MailClient", "2. MailClient"]
         }
     ]
 }

@@ -1,310 +1,211 @@
 package mailclient.ui;
 
 import java.awt.*;
-import java.io.IOException;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.List;
 import javax.swing.*;
 
-import mailclient.net.ChatClient;
+import mailclient.model.*;
 
-/**
- * Tab "Trò chuyện": danh sách người dùng (online/offline) + khung hội thoại.
- * Tin nhắn đi qua ChatServer nên người nhận thấy ngay (real-time); người offline sẽ nhận khi đăng nhập lại.
- * Mọi thao tác cập nhật UI đều chạy trên EDT.
- */
-public class ChatPanel extends JPanel {
+/** [FR10][FR11] Man hinh Chat va Nhom: cot trai = nguoi / nhom, giua = cuoc tro chuyen dang mo. Xu ly o ChatController. */
+class ChatPanel extends JPanel {
+    ChatController dieuKhien;
+    private final MainFrame khung;
 
-    public interface EventListener {
-        void onNewMail(String from, String subject);
-        void onChatMessage(String from, String text);
-        void onUnreadChanged(int total);
+    // ---- cot trai ----
+    private final JPanel cotTrai;
+    private final JLabel tieuDeCot = Theme.nhan("", Font.PLAIN, 22, Theme.CHU);
+    private final JLabel trangThai = Theme.nhan(" ", Font.PLAIN, 12, Theme.CHU_PHU);
+    private final FlatButton nutTaoNhom = new FlatButton("Tạo nhóm", Icons.PLUS, FlatButton.Kieu.NHAT, () -> dieuKhien.taoNhom());
+    private final FlatButton nutNoiLai = new FlatButton("Kết nối lại", null, FlatButton.Kieu.CHU, () -> dieuKhien.ketNoi());
+    private final Page dsCuoc = new Page(Theme.le(0, 8, 8, 8));
+
+    // ---- cuoc tro chuyen ----
+    private final CardLayout the = new CardLayout();
+    private final JPanel giua = new JPanel(the);
+    private final JLabel chuTrong = Theme.nhan("Chọn một nhóm hoặc tạo nhóm mới để bắt đầu trò chuyện", Font.PLAIN, 15, Theme.CHU_PHU);
+    private final JLabel ten = Theme.nhan(" ", Font.BOLD, 16, Theme.CHU), moTa = Theme.nhan(" ", Font.PLAIN, 12, Theme.CHU_PHU);
+    private final FlatButton nutGoi = FlatButton.hinh(Icons.PHONE, "Gọi thoại", () -> dieuKhien.goi(dangChon()));
+    private final FlatButton nutThem = FlatButton.hinh(Icons.USER_ADD, "Thêm người vào nhóm", () -> dieuKhien.themNguoi(dangChon()));
+    private final FlatButton nutRoi = FlatButton.hinh(Icons.EXIT, "Rời nhóm", () -> dieuKhien.roiNhom(dangChon()));
+    private final FlatButton nutEmoji = FlatButton.hinh(Icons.EMOJI, "Chèn biểu tượng cảm xúc", 32, 18, this::chonEmoji);
+    private final FlatButton nutTep = FlatButton.hinh(Icons.ATTACH, "Đính kèm tệp", 32, 18, () -> dieuKhien.guiTep(dangChon()));
+    private final FlatButton nutGui = FlatButton.hinh(Icons.SEND, "Gửi tin nhắn", this::gui);
+    private final Page dsTin = new Page(Theme.le(12, 16, 12, 16));
+    private final JScrollPane cuonTin = Theme.cuon(dsTin);
+    private final HintField oNhap = new HintField("Nhập tin nhắn");
+
+    private boolean dangMo, cheDoNhom;                          // man hinh chat co dang hien khong, dang o Chat hay Nhom
+    private String cuocChat = "*", cuocNhom;                    // cuoc chon gan nhat cua tung che do
+    private String boLoc = "";
+
+    ChatPanel(MainFrame khung) {
+        super(new BorderLayout());
+        this.khung = khung;
+        dieuKhien = new ChatController(khung, this);
+        setOpaque(false);
+
+        nutTaoNhom.setPreferredSize(new Dimension(140, 48));
+        nutTaoNhom.setMaximumSize(new Dimension(140, 48));
+        nutNoiLai.setFont(Theme.font(Font.BOLD, 12));
+        nutNoiLai.setPreferredSize(new Dimension(100, 28));
+        cotTrai = Theme.khung(null, "North", Theme.cot(Theme.le(14, 20, 8, 16), tieuDeCot, Theme.cach(12), nutTaoNhom),
+                "Center", Theme.cuon(dsCuoc), "South", Theme.khung(Theme.le(6, 20, 12, 12), "Center", trangThai, "East", nutNoiLai));
+        cotTrai.setPreferredSize(new Dimension(320, 0));
+
+        JComponent avatar = Theme.hinh(52, 40, g ->
+                Theme.avatar(g, ten.getText(), 0, 0, 40, dangChon() == null || laCuocChung(dangChon())));
+        JPanel dauTrang = Theme.khung(Theme.keDuoi(Theme.le(10, 20, 10, 12)), "West", avatar, "Center", Theme.cot(null, ten, moTa),
+                "East", Theme.hang(FlowLayout.RIGHT, 2, nutGoi, nutThem, nutRoi));
+        RoundPanel thanhNhap = new RoundPanel(new Color(0xF0F2F5), null, 52, Theme.khung(Theme.le(0, 8, 0, 8),
+                "West", Theme.giua(Theme.hang(FlowLayout.LEFT, 2, nutEmoji, nutTep)), "Center", oNhap, "East", Theme.giua(nutGui)));
+        thanhNhap.setPreferredSize(new Dimension(10, 50));
+        oNhap.setBorder(Theme.le(0, 6, 0, 6));
+        oNhap.addActionListener(e -> gui());
+
+        chuTrong.setHorizontalAlignment(SwingConstants.CENTER);
+        giua.setOpaque(false);
+        giua.add(chuTrong, "trong");
+        giua.add(Theme.khung(null, "North", dauTrang, "Center", cuonTin,
+                "South", Theme.khung(Theme.le(8, 16, 16, 16), "Center", thanhNhap)), "co");
+        add(cotTrai, "West");
+        add(Theme.khung(Theme.le(0, 0, 16, 16), "Center", new RoundPanel(Color.WHITE, null, 16, giua)), "Center");
+        trangThai(" ", false);
+        veLai();
     }
 
-    private static final String ALL = "*";
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    // ============================== mo cuoc tro chuyen ==============================
 
-    private final EventListener events;
-    private volatile ChatClient client;
+    /** Khoa cua cuoc tro chuyen dang mo, null = chua chon (hoac da roi nhom do). */
+    private String dangChon() { return !cheDoNhom ? cuocChat : dieuKhien.nhom.containsKey(cuocNhom) ? cuocNhom : null; }
+    private static boolean laCuocChung(String khoa) { return khoa.equals("*") || khoa.startsWith("#"); }
+    boolean dangXem(String khoa) { return dangMo && khoa.equals(dangChon()); }
 
-    private String host, me, pass;
-    private boolean active;           // tab Trò chuyện có đang hiển thị không
-    private boolean updatingList;     // chặn đệ quy khi tự cập nhật danh sách
+    /** DashboardPanel bao khi chuyen qua lai giua Thu / Chat / Nhom. */
+    void hienThi(boolean dangMo, boolean nhom) {
+        this.dangMo = dangMo;
+        if (!dangMo) return;
+        cheDoNhom = nhom;
+        veLai();
+    }
 
-    private final DefaultListModel<String> listModel = new DefaultListModel<>();
-    private final JList<String> contacts = new JList<>(listModel);
-    private final Map<String, Boolean> online = new HashMap<>();
-    private final Map<String, Integer> unread = new HashMap<>();
-    private final Map<String, List<String>> convo = new HashMap<>();
-    private final Set<String> historyRequested = new HashSet<>();
-    private String selected = ALL;
+    void mo(String khoa) {
+        if (cheDoNhom) cuocNhom = khoa; else cuocChat = khoa;
+        veLai();
+        oNhap.requestFocusInWindow();
+    }
 
-    private final JTextArea transcript = new JTextArea();
-    private final JTextField input = new JTextField();
-    private final JButton sendButton = new JButton("Gửi");
-    private final JLabel statusLabel = new JLabel(" ");
-    private final JButton reconnectButton = new JButton("Kết nối lại");
-    private final JLabel titleLabel = new JLabel("Tất cả mọi người");
+    /** Vua tao nhom xong: mo luon, tru khi nguoi dung da chuyen sang man hinh khac. */
+    void moNhomMoi(String khoa) { if (dangMo && cheDoNhom) mo(khoa); }
 
-    public ChatPanel(EventListener events) {
-        this.events = events;
-        setLayout(new BorderLayout(6, 6));
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+    void loc(String boLoc) { this.boLoc = boLoc.trim(); veDanhSach(); }
+    void anHienThanhBen() { cotTrai.setVisible(!cotTrai.isVisible()); }
 
-        // --- thanh trạng thái phía trên ---
-        JPanel top = new JPanel(new BorderLayout(6, 0));
-        top.add(statusLabel, BorderLayout.CENTER);
-        reconnectButton.setVisible(false);
-        reconnectButton.addActionListener(e -> {
-            if (host != null) connect(host, me, pass);
+    // ============================== ve lai tu du lieu cua ChatController ==============================
+
+    void trangThai(String chu, boolean daNoi) {
+        trangThai.setText(chu);
+        trangThai.setToolTipText(chu);
+        nutNoiLai.setVisible(chu.startsWith("Đã ngắt") || chu.startsWith("Không"));
+        for (JComponent c : List.of(nutTaoNhom, nutGoi, nutThem, nutRoi, nutEmoji, nutTep, nutGui, oNhap)) c.setEnabled(daNoi);
+    }
+
+    void veLai() {
+        veKhung();
+        dsTin.removeAll();
+        List<ChatMessage> ds = dieuKhien.tin.getOrDefault(dangChon(), List.of());
+        for (int i = 0; i < ds.size(); i++) themBong(ds, i);
+        xuongCuoi();
+    }
+
+    /** Ve lai moi thu tru cac tin nhan: goi khi co nguoi online / offline, nhom doi thanh vien, so chua doc doi. */
+    void veKhung() {
+        String khoa = dangChon();
+        if (dangMo && khoa != null) dieuKhien.daXem(khoa);
+        int chat = 0, nhom = 0;
+        for (var e : dieuKhien.chuaDoc.entrySet()) {
+            if (e.getKey().startsWith("#")) nhom += e.getValue(); else chat += e.getValue();
+        }
+        if (khung.bang != null) {
+            khung.bang.datSo(DashboardPanel.Muc.CHAT, chat);
+            khung.bang.datSo(DashboardPanel.Muc.NHOM, nhom);
+        }
+        veDanhSach();
+        the.show(giua, khoa == null ? "trong" : "co");
+        if (khoa != null) veDauTrang(khoa);
+    }
+
+    private void veDanhSach() {
+        tieuDeCot.setText(cheDoNhom ? "Nhóm" : "Trò chuyện");
+        nutTaoNhom.setVisible(cheDoNhom);
+        dsCuoc.removeAll();
+        List<String> khoa = new ArrayList<>(cheDoNhom ? dieuKhien.nhom.keySet() : dieuKhien.online.keySet());
+        khoa.sort(Comparator.comparing(k -> Mail.boDau(dieuKhien.ten(k))));
+        if (!cheDoNhom) khoa.add(0, "*");
+        for (String k : khoa) {
+            if (!Mail.boDau(dieuKhien.ten(k)).contains(Mail.boDau(boLoc))) continue;
+            NavItem muc = new NavItem(dieuKhien.ten(k), moTa(k, false), dieuKhien.online.get(k), () -> mo(k));
+            muc.datSo(dieuKhien.chuaDoc.getOrDefault(k, 0), true);
+            muc.chon(k.equals(dangChon()));
+            dsCuoc.add(muc);
+        }
+        if (dsCuoc.getComponentCount() == 0) {
+            String chu = khoa.isEmpty() ? "Bạn chưa ở trong nhóm nào.\nBấm \"Tạo nhóm\" để mời bạn bè vào." : "Không tìm thấy.";
+            JTextArea nhac = Theme.vanBan(chu, 13, Theme.CHU_PHU);
+            nhac.setBorder(Theme.le(12, 12, 0, 12));
+            dsCuoc.add(nhac);
+        }
+        dsCuoc.revalidate();
+        dsCuoc.repaint();
+    }
+
+    private void veDauTrang(String khoa) {
+        ten.setText(dieuKhien.ten(khoa));
+        moTa.setText(moTa(khoa, true));
+        nutGoi.setVisible(!laCuocChung(khoa));
+        nutThem.setVisible(khoa.startsWith("#"));
+        nutRoi.setVisible(khoa.startsWith("#"));
+    }
+
+    private String moTa(String khoa, boolean dayDu) {
+        if (khoa.equals("*")) return dayDu ? "Tin nhắn gửi cho mọi người đang online" : "Mọi người đang online";
+        if (!khoa.startsWith("#")) return dieuKhien.online.getOrDefault(khoa, false) ? "Đang hoạt động" : "Ngoại tuyến";
+        List<String> tv = new ArrayList<>(dieuKhien.nhom.get(khoa).thanhVien());
+        tv.replaceAll(t -> t.equals(khung.taiKhoan().ten()) ? "Bạn" : t);
+        return tv.size() + " thành viên" + (dayDu ? ": " + String.join(", ", tv) : "");
+    }
+
+    /** ChatController bao vua co 1 tin moi o cuoi cuoc tro chuyen `khoa`. */
+    void themTin(String khoa) {
+        if (!khoa.equals(dangChon())) return;
+        List<ChatMessage> ds = dieuKhien.tin.get(khoa);
+        themBong(ds, ds.size() - 1);
+        xuongCuoi();
+    }
+
+    private void themBong(List<ChatMessage> ds, int i) {
+        dsTin.add(ChatBubble.tao(ds.get(i), i == 0 ? null : ds.get(i - 1), khung.taiKhoan().ten(), dieuKhien::luuTep));
+    }
+
+    private void xuongCuoi() {
+        dsTin.revalidate();
+        dsTin.repaint();
+        SwingUtilities.invokeLater(() -> cuonTin.getVerticalScrollBar().setValue(Integer.MAX_VALUE));
+    }
+
+    // ============================== o nhap ==============================
+
+    private void gui() {
+        String chu = oNhap.getText().trim();
+        if (chu.isEmpty()) return;
+        dieuKhien.guiTin(dangChon(), chu);
+        oNhap.setText("");
+    }
+
+    private void chonEmoji() {
+        QuickMenu.emoji(nutEmoji, e -> {
+            oNhap.replaceSelection(e);
+            oNhap.requestFocusInWindow();
         });
-        top.add(reconnectButton, BorderLayout.EAST);
-        add(top, BorderLayout.NORTH);
-
-        // --- danh sách liên hệ ---
-        contacts.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        contacts.setCellRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                          boolean sel, boolean focus) {
-                String key = (String) value;
-                String text;
-                boolean isOnline = ALL.equals(key) || online.getOrDefault(key, false);
-                if (ALL.equals(key)) text = "# Tất cả mọi người";
-                else text = (isOnline ? "● " : "○ ") + key;
-                int n = unread.getOrDefault(key, 0);
-                if (n > 0) text += "  (" + n + ")";
-                JLabel l = (JLabel) super.getListCellRendererComponent(list, text, index, sel, focus);
-                if (!sel) l.setForeground(isOnline ? new Color(0, 110, 40) : Color.GRAY);
-                if (n > 0) l.setFont(l.getFont().deriveFont(Font.BOLD));
-                return l;
-            }
-        });
-        contacts.addListSelectionListener(e -> {
-            if (e.getValueIsAdjusting() || updatingList) return;
-            String key = contacts.getSelectedValue();
-            if (key != null) selectKey(key);
-        });
-        JScrollPane contactScroll = new JScrollPane(contacts);
-        contactScroll.setPreferredSize(new Dimension(190, 0));
-        add(contactScroll, BorderLayout.WEST);
-
-        // --- khung hội thoại ---
-        transcript.setEditable(false);
-        transcript.setLineWrap(true);
-        transcript.setWrapStyleWord(true);
-
-        JPanel center = new JPanel(new BorderLayout(4, 4));
-        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD));
-        center.add(titleLabel, BorderLayout.NORTH);
-        center.add(new JScrollPane(transcript), BorderLayout.CENTER);
-
-        JPanel bottom = new JPanel(new BorderLayout(6, 0));
-        bottom.add(input, BorderLayout.CENTER);
-        bottom.add(sendButton, BorderLayout.EAST);
-        center.add(bottom, BorderLayout.SOUTH);
-        add(center, BorderLayout.CENTER);
-
-        input.addActionListener(e -> sendCurrent());
-        sendButton.addActionListener(e -> sendCurrent());
-        setInputEnabled(false);
-        resetState();
-    }
-
-    // ====== API cho MainFrame / DashboardPanel ======
-
-    public void connect(String host, String user, String pass) {
-        disconnect();
-        this.host = host;
-        this.me = user;
-        this.pass = pass;
-        resetState();
-        reconnectButton.setVisible(false);
-        setStatus("Đang kết nối chat...");
-
-        ChatClient c = new ChatClient();
-        client = c;
-        new Thread(() -> {
-            try {
-                c.connect(host, user, pass, new ChatClient.Listener() {
-                    @Override public void onUsers(Map<String, Boolean> users) {
-                        SwingUtilities.invokeLater(() -> applyUsers(users));
-                    }
-                    @Override public void onPresence(String u, boolean on) {
-                        SwingUtilities.invokeLater(() -> applyPresence(u, on));
-                    }
-                    @Override public void onMessage(String from, String to, long t, String text, boolean hist) {
-                        SwingUtilities.invokeLater(() -> applyMessage(from, to, t, text, hist));
-                    }
-                    @Override public void onNewMail(String from, String subject) {
-                        SwingUtilities.invokeLater(() -> events.onNewMail(from, subject));
-                    }
-                    @Override public void onError(String message) {
-                        SwingUtilities.invokeLater(() -> setStatus("Server: " + message));
-                    }
-                    @Override public void onClosed(String reason) {
-                        SwingUtilities.invokeLater(() -> {
-                            if (client != c) return; // phiên cũ, bỏ qua
-                            setInputEnabled(false);
-                            setStatus("Đã ngắt chat: " + reason);
-                            reconnectButton.setVisible(true);
-                        });
-                    }
-                });
-                SwingUtilities.invokeLater(() -> {
-                    if (client != c) return;
-                    setStatus("Đã kết nối chat với tư cách " + user);
-                    setInputEnabled(true);
-                    selectKey(ALL);
-                });
-            } catch (IOException e) {
-                SwingUtilities.invokeLater(() -> {
-                    if (client != c) return;
-                    client = null;
-                    setStatus("Không kết nối được chat: " + e.getMessage());
-                    reconnectButton.setVisible(true);
-                });
-            }
-        }, "chat-connect").start();
-    }
-
-    public void disconnect() {
-        ChatClient c = client;
-        client = null;
-        if (c != null) c.close();
-        setInputEnabled(false);
-    }
-
-    /** Dashboard báo tab Trò chuyện đang được xem hay không (để tính tin chưa đọc). */
-    public void setActive(boolean active) {
-        this.active = active;
-        if (active && unread.remove(selected) != null) {
-            contacts.repaint();
-            fireUnread();
-        }
-    }
-
-    // ====== xử lý sự kiện (EDT) ======
-
-    private void applyUsers(Map<String, Boolean> users) {
-        online.clear();
-        online.putAll(users);
-        online.remove(me);
-        rebuildList(online.keySet());
-    }
-
-    private void applyPresence(String user, boolean on) {
-        if (user.equals(me)) return;
-        online.put(user, on);
-        rebuildList(online.keySet());
-    }
-
-    private void rebuildList(Collection<String> names) {
-        updatingList = true;
-        try {
-            TreeSet<String> sorted = new TreeSet<>(names);
-            for (String k : convo.keySet()) if (!ALL.equals(k) && !k.equals(me)) sorted.add(k);
-            listModel.clear();
-            listModel.addElement(ALL);
-            for (String n : sorted) listModel.addElement(n);
-            contacts.setSelectedValue(selected, true);
-        } finally {
-            updatingList = false;
-        }
-    }
-
-    private void applyMessage(String from, String to, long time, String text, boolean history) {
-        String key = ALL.equals(to) ? ALL : (from.equals(me) ? to : from);
-        String line = "[" + TIME.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())) + "] "
-                + (from.equals(me) ? "Bạn" : from) + ": " + text;
-
-        convo.computeIfAbsent(key, k -> new ArrayList<>()).add(line);
-        if (!ALL.equals(key) && !listModel.contains(key)) {
-            online.putIfAbsent(key, false);
-            rebuildList(online.keySet());
-        }
-
-        if (key.equals(selected)) {
-            transcript.append(line + "\n");
-            transcript.setCaretPosition(transcript.getDocument().getLength());
-        }
-        boolean visibleNow = key.equals(selected) && active;
-        if (!history && !from.equals(me) && !visibleNow) {
-            unread.merge(key, 1, Integer::sum);
-            contacts.repaint();
-            fireUnread();
-            events.onChatMessage(from, text);
-        }
-    }
-
-    private void selectKey(String key) {
-        selected = key;
-        titleLabel.setText(ALL.equals(key) ? "Tất cả mọi người" : "Trò chuyện với " + key);
-        if (unread.remove(key) != null) fireUnread();
-
-        updatingList = true;
-        contacts.setSelectedValue(key, true);
-        updatingList = false;
-        contacts.repaint();
-
-        transcript.setText("");
-        ChatClient c = client;
-        if (historyRequested.add(key) && c != null) {
-            convo.put(key, new ArrayList<>());     // lịch sử từ server sẽ điền lại
-            try {
-                c.send("HISTORY " + key);
-            } catch (IOException e) {
-                setStatus("Lỗi gửi: " + e.getMessage());
-            }
-        } else {
-            for (String l : convo.getOrDefault(key, List.of())) transcript.append(l + "\n");
-            transcript.setCaretPosition(transcript.getDocument().getLength());
-        }
-        input.requestFocusInWindow();
-    }
-
-    private void sendCurrent() {
-        String text = input.getText().trim();
-        ChatClient c = client;
-        if (text.isEmpty() || c == null) return;
-        try {
-            c.send(ALL.equals(selected) ? "ALL " + text : "MSG " + selected + " " + text);
-            input.setText("");
-        } catch (IOException e) {
-            setStatus("Lỗi gửi: " + e.getMessage());
-        }
-    }
-
-    // ====== tiện ích ======
-
-    private void resetState() {
-        online.clear();
-        unread.clear();
-        convo.clear();
-        historyRequested.clear();
-        selected = ALL;
-        listModel.clear();
-        listModel.addElement(ALL);
-        transcript.setText("");
-        titleLabel.setText("Tất cả mọi người");
-        fireUnread();
-    }
-
-    private void fireUnread() {
-        int total = 0;
-        for (int n : unread.values()) total += n;
-        events.onUnreadChanged(total);
-    }
-
-    private void setInputEnabled(boolean enabled) {
-        input.setEnabled(enabled);
-        sendButton.setEnabled(enabled);
-    }
-
-    private void setStatus(String text) {
-        statusLabel.setText(" " + text);
     }
 }

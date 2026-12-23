@@ -1,9 +1,9 @@
 {
     "java.project.sourcePaths": [
-        "mailclient\\src",
-        "mailserver\\src"
+        "mailserver/src",
+        "mailclient/src"
     ],
-    "java.project.referencedLibraries": [
-        "C:\\java-libs\\mssql-jdbc-12.8.1.jre11.jar"
-    ]
+    "files.exclude": {
+        "**/build": true
+    }
 }

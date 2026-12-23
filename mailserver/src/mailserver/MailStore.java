@@ -1,104 +1,202 @@
 package mailserver;
 
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.sql.*;
 import java.util.*;
 
-/** Luu/doc/xoa thu trong bang mails (moi thu thuoc 1 mailbox INBOX cua 1 user). */
+/**
+ * Doc / ghi thu trong bang mails va attachments. Moi thu nam trong 1 hop thu (mailboxes) cua 1 nguoi dung,
+ * nen gui 1 thu cho 3 nguoi = 3 ban trong INBOX + 1 ban trong SENT cua nguoi gui.
+ */
 public final class MailStore {
     private MailStore() {}
 
+    /** Tep dinh kem. Khi liet ke thu thi duLieu = null (chi can ten va kich thuoc). */
+    public record Tep(long id, String ten, String loai, long kichThuoc, byte[] duLieu) {}
+
+    /** 1 buc thu: dung cho ca thu doc tu CSDL lan thu client vua gui len. */
     public static final class Mail {
         public long id;
-        public String sender, recipient, subject, body, sentAt;
+        public String nguoiGui = "", nguoiNhan = "", cc = "", bcc = "", tieuDe = "", noiDung = "", ngayGui = "";
+        public String hopThu = "INBOX";
+        public String hopThuCu;              // thu muc truoc khi vao thung rac (de khoi phuc)
+        public boolean coSao;
+        public long anDen;                   // [FR16] tam an toi luc nao (epoch ms), 0 = khong an
+        public long guiLuc;                  // [FR20] hen gio gui (epoch ms), 0 = gui ngay
+        public final List<Tep> tep = new ArrayList<>();
 
-        /** Dang van ban gui cho client qua POP3 RETR (header + dong trong + body). */
+        /** Dang van ban tra cho client qua lenh RETR: header + dong trong + noi dung. */
         public String render() {
-            return "From: " + sender + "\n"
-                 + "To: " + recipient + "\n"
-                 + "Date: " + sentAt + "\n"
-                 + "Subject: " + subject + "\n"
-                 + "\n"
-                 + body;
+            StringBuilder sb = new StringBuilder();
+            sb.append("From: ").append(motDong(nguoiGui)).append("\nTo: ").append(motDong(nguoiNhan)).append('\n');
+            if (!cc.isEmpty()) sb.append("Cc: ").append(motDong(cc)).append('\n');
+            if (!bcc.isEmpty()) sb.append("Bcc: ").append(motDong(bcc)).append('\n');
+            sb.append("Date: ").append(ngayGui).append("\nSubject: ").append(motDong(tieuDe)).append('\n');
+            sb.append("X-Mailbox: ").append(hopThu).append('\n');
+            if (hopThuCu != null) sb.append("X-Orig-Mailbox: ").append(hopThuCu).append('\n');
+            if (coSao) sb.append("X-Starred: 1\n");
+            if (anDen > 0) sb.append("X-Snooze-Until: ").append(anDen).append('\n');
+            if (guiLuc > 0) sb.append("X-Send-At: ").append(guiLuc).append('\n');
+            for (Tep t : tep) sb.append("X-Attachment: ").append(t.id).append(';').append(t.kichThuoc).append(';')
+                                .append(URLEncoder.encode(t.ten, StandardCharsets.UTF_8)).append('\n');
+            return sb.append('\n').append(noiDung).toString();
         }
 
         public int size() { return render().getBytes(StandardCharsets.UTF_8).length; }
+
+        private static String motDong(String s) { return s.replace('\r', ' ').replace('\n', ' '); }
     }
 
-    /** Chen thu vao mailbox cu the. */
-    public static void deliverToMailbox(String username, String sender, String recipient,
-                                       String subject, String body, String mailboxName) {
-        String sql = """
-            INSERT INTO mails(mailbox_id, sender, recipient, subject, body, sent_at)
-            SELECT mb.id, ?, ?, ?, ?, FORMAT(GETDATE(),'yyyy-MM-dd HH:mm:ss')
-            FROM mailboxes mb JOIN users u ON u.id = mb.user_id
-            WHERE u.username = ? AND mb.name = ?""";
-        try (Connection c = Database.get(); PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, sender);
-            ps.setString(2, recipient);
-            ps.setString(3, subject);
-            ps.setString(4, body);
-            ps.setString(5, UserStore.normalize(username));
-            ps.setString(6, mailboxName);
-            if (ps.executeUpdate() == 0) throw new DbException("Khong co mailbox " + mailboxName + " cho " + username, null);
-        } catch (SQLException e) {
-            throw new DbException(e.getMessage(), e);
-        }
+    /** Doan SQL dung chung: chi dong toi thu cua dung nguoi dung nay (dau ? = ten dang nhap). */
+    private static final String CUA_USER = " FROM mails m JOIN mailboxes mb ON mb.id = m.mailbox_id "
+            + "JOIN users u ON u.id = mb.user_id AND u.username = ? ";
+
+    // ============================== gui / luu ==============================
+
+    /** [FR03] Gui thu trong 1 giao dich: moi nguoi nhan 1 ban INBOX + 1 ban "Da gui". Loi giua chung thi khong ai nhan. */
+    public static void guiThu(String nguoiGui, Mail m, Collection<String> nguoiNhan) {
+        Database.giaoDich(() -> {
+            for (String ten : nguoiNhan) deliver(ten, m);
+            return deliverSentCopy(nguoiGui, m);
+        });
     }
 
-    /** Chen thu vao INBOX cua username. */
-    public static void deliver(String username, String sender, String recipient,
-                               String subject, String body) {
-        deliverToMailbox(username, sender, recipient, subject, body, "INBOX");
+    /** Bo 1 ban vao INBOX cua nguoi nhan (khong kem Bcc de giu kin nguoi nhan an danh). */
+    public static long deliver(String nguoiNhan, Mail m) { return luu(nguoiNhan, "INBOX", m, false); }
+
+    /** Bo 1 ban vao SENT cua nguoi gui (co Bcc). */
+    public static long deliverSentCopy(String nguoiGui, Mail m) { return luu(nguoiGui, "SENT", m, true); }
+
+    /** Luu thu nhap; idCu > 0 thi thay cho ban nhap cu. Tra ve id moi. */
+    public static long luuNhap(String user, long idCu, Mail m) {
+        return Database.giaoDich(() -> {
+            Database.capNhat("DELETE m" + CUA_USER + "WHERE m.id = ? AND mb.name = 'DRAFTS'", user, idCu);
+            return luu(user, "DRAFTS", m, true);
+        });
     }
 
-    /** Luu ban sao thu gui vao mailbox SENT cua nguoi gui. */
-    public static void deliverSentCopy(String username, String sender, String recipient,
-                                      String subject, String body) {
-        deliverToMailbox(username, sender, recipient, subject, body, "SENT");
+    /** [FR20] Cat thu hen gio vao hop SCHEDULED, DelayedSender se gui khi den gio. */
+    public static void henGio(String nguoiGui, Mail m) {
+        Database.giaoDich(() -> luu(nguoiGui, "SCHEDULED", m, true));
     }
 
-    /** Danh sach thu trong INBOX, cu -> moi. */
-    public static List<Mail> list(String username) {
-        String sql = """
-            SELECT m.id, m.sender, m.recipient, m.subject, m.body, m.sent_at
-            FROM mails m JOIN mailboxes mb ON mb.id = m.mailbox_id
-            JOIN users u ON u.id = mb.user_id
-            WHERE u.username = ? AND mb.name IN ('INBOX', 'SENT')
-            ORDER BY m.id""";
-        List<Mail> result = new ArrayList<>();
-        try (Connection c = Database.get(); PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, UserStore.normalize(username));
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Mail m = new Mail();
-                    m.id = rs.getLong(1);
-                    m.sender = rs.getString(2);
-                    m.recipient = rs.getString(3);
-                    m.subject = rs.getString(4);
-                    m.body = rs.getString(5);
-                    m.sentAt = rs.getString(6);
-                    result.add(m);
-                }
-            }
-        } catch (SQLException e) {
-            throw new DbException(e.getMessage(), e);
-        }
-        return result;
+    private static long luu(String user, String hopThu, Mail m, boolean giuBcc) {
+        Long hopId = Database.motDong("SELECT mb.id FROM mailboxes mb JOIN users u ON u.id = mb.user_id "
+                + "WHERE u.username = ? AND mb.name = ?", rs -> rs.getLong(1), user, hopThu);
+        if (hopId == null) throw new DbException("Khong co hop thu " + hopThu + " cua " + user, null);
+        long id = Database.them("INSERT INTO mails(mailbox_id, sender, recipient, cc, bcc, subject, body, send_at) "
+                        + "VALUES (?,?,?,?,?,?,?,?)", hopId, m.nguoiGui, m.nguoiNhan, m.cc, giuBcc ? m.bcc : "",
+                m.tieuDe, m.noiDung, hopThu.equals("SCHEDULED") ? m.guiLuc : null);
+        for (Tep t : m.tep)
+            Database.capNhat("INSERT INTO attachments(mail_id, file_name, content_type, byte_size, file_data) VALUES (?,?,?,?,?)",
+                    id, t.ten, t.loai, (int) t.kichThuoc, t.duLieu);
+        return id;
     }
 
-    /** Xoa 1 thu (chi xoa duoc thu thuoc mailbox INBOX/SENT cua chinh username). */
-    public static void delete(String username, long mailId) {
-        String sql = """
-            DELETE FROM mails WHERE id = ? AND mailbox_id IN (
-                SELECT mb.id FROM mailboxes mb JOIN users u ON u.id = mb.user_id
-                WHERE u.username = ? AND mb.name IN ('INBOX', 'SENT'))""";
-        try (Connection c = Database.get(); PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setLong(1, mailId);
-            ps.setString(2, UserStore.normalize(username));
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DbException(e.getMessage(), e);
-        }
+    // ============================== doc ==============================
+
+    /** [FR05][FR06] Tat ca thu cua 1 nguoi (moi thu muc), cu truoc moi sau, kem ten cac tep dinh kem. */
+    public static List<Mail> list(String user) {
+        Map<Long, Mail> theoId = new LinkedHashMap<>();
+        for (Mail m : docThu(CUA_USER + "ORDER BY m.id", user)) theoId.put(m.id, m);
+        Database.truyVan("SELECT a.mail_id, a.id, a.file_name, a.content_type, a.byte_size" + CUA_USER
+                + "JOIN attachments a ON a.mail_id = m.id ORDER BY a.id", rs -> {
+            Mail m = theoId.get(rs.getLong(1));
+            return m != null && m.tep.add(new Tep(rs.getLong(2), rs.getString(3), rs.getString(4), rs.getLong(5), null));
+        }, user);
+        return new ArrayList<>(theoId.values());
+    }
+
+    private static List<Mail> docThu(String dieuKien, Object... thamSo) {
+        return Database.truyVan("SELECT m.id, m.sender, m.recipient, m.cc, m.bcc, m.subject, m.body, m.sent_at, mb.name, "
+                + "m.orig_mailbox, m.starred, m.snooze_until, m.send_at" + dieuKien, rs -> {
+            Mail m = new Mail();
+            m.id = rs.getLong(1);
+            m.nguoiGui = rs.getString(2);
+            m.nguoiNhan = rs.getString(3);
+            m.cc = Objects.toString(rs.getString(4), "");
+            m.bcc = Objects.toString(rs.getString(5), "");
+            m.tieuDe = rs.getString(6);
+            m.noiDung = rs.getString(7);
+            m.ngayGui = rs.getString(8);
+            m.hopThu = rs.getString(9);
+            m.hopThuCu = rs.getString(10);
+            m.coSao = rs.getBoolean(11);
+            m.anDen = rs.getLong(12);            // NULL doc ra la 0
+            m.guiLuc = rs.getLong(13);
+            return m;
+        }, thamSo);
+    }
+
+    /** [FR12] Noi dung 1 tep; null neu tep khong thuoc thu cua nguoi nay. */
+    public static Tep layTep(String user, long tepId) {
+        return Database.motDong("SELECT a.id, a.file_name, a.content_type, a.byte_size, a.file_data" + CUA_USER
+                + "JOIN attachments a ON a.mail_id = m.id WHERE a.id = ?",
+                rs -> new Tep(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getBytes(5)), user, tepId);
+    }
+
+    // ============================== sao, tam an, thung rac (tra ve false neu khong tim thay thu) ==============================
+
+    /** [FR16] */
+    public static boolean ganSao(String user, long id, boolean coSao) {
+        return Database.capNhat("UPDATE m SET m.starred = ?" + CUA_USER + "WHERE m.id = ?", coSao, user, id) > 0;
+    }
+
+    /** [FR16] luc = 0 la bo tam an. */
+    public static boolean tamAn(String user, long id, long luc) {
+        return Database.capNhat("UPDATE m SET m.snooze_until = NULLIF(?, 0)" + CUA_USER + "WHERE m.id = ?", luc, user, id) > 0;
+    }
+
+    /**
+     * [FR16] Chuyen thu sang INBOX / TRASH / DRAFTS. Vao thung rac thi nho thu muc cu de con khoi phuc.
+     * DRAFTS chi dung cho thu hen gio: huy hen thi thu tro ve ban nhap.
+     */
+    public static boolean chuyen(String user, long id, String dich) {
+        return Database.capNhat("UPDATE m SET m.mailbox_id = dich.id, m.snooze_until = NULL, m.send_at = NULL, m.orig_mailbox = "
+                + "CASE WHEN dich.name <> 'TRASH' THEN NULL WHEN mb.name = 'SCHEDULED' THEN 'DRAFTS' ELSE mb.name END" + CUA_USER
+                + "JOIN mailboxes dich ON dich.user_id = u.id AND dich.name = ? WHERE m.id = ? AND mb.name <> dich.name "
+                + "AND (dich.name <> 'DRAFTS' OR mb.name = 'SCHEDULED')", user, dich, id) > 0;
+    }
+
+    /** [FR16] Khoi phuc tu thung rac ve thu muc cu (khong ro thi ve INBOX). */
+    public static boolean khoiPhuc(String user, long id) {
+        return Database.capNhat("UPDATE m SET m.mailbox_id = dich.id, m.orig_mailbox = NULL" + CUA_USER
+                + "JOIN mailboxes dich ON dich.user_id = u.id AND dich.name = ISNULL(m.orig_mailbox, 'INBOX') "
+                + "WHERE m.id = ? AND mb.name = 'TRASH'", user, id) > 0;
+    }
+
+    /** [FR16] Xoa vinh vien moi thu trong thung rac, tra ve so thu da xoa. */
+    public static int donThungRac(String user) {
+        return Database.capNhat("DELETE m" + CUA_USER + "WHERE mb.name = 'TRASH'", user);
+    }
+
+    /** [FR07] Xoa vinh vien 1 thu (tep dinh kem tu xoa theo nho ON DELETE CASCADE). */
+    public static void delete(String user, long id) {
+        Database.capNhat("DELETE m" + CUA_USER + "WHERE m.id = ?", user, id);
+    }
+
+    // ============================== [FR20] thu hen gio ==============================
+
+    /** Cac thu hen gio da den luc gui, kem noi dung tep. */
+    public static List<Mail> thuDenHen() {
+        List<Mail> ds = docThu(" FROM mails m JOIN mailboxes mb ON mb.id = m.mailbox_id "
+                + "WHERE mb.name = 'SCHEDULED' AND m.send_at <= ? ORDER BY m.send_at", System.currentTimeMillis());
+        for (Mail m : ds)
+            m.tep.addAll(Database.truyVan("SELECT id, file_name, content_type, byte_size, file_data FROM attachments WHERE mail_id = ?",
+                    rs -> new Tep(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getBytes(5)), m.id));
+        return ds;
+    }
+
+    /** Giao thu hen gio: ban goc chuyen SCHEDULED -> SENT, moi nguoi nhan 1 ban. false neu nguoi dung vua huy hen. */
+    public static boolean giaoThuHen(Mail m, Collection<String> nguoiNhan) {
+        return Database.giaoDich(() -> {
+            int soDong = Database.capNhat("UPDATE m SET m.mailbox_id = dich.id, m.send_at = NULL, "
+                    + "m.sent_at = FORMAT(GETDATE(),'yyyy-MM-dd HH:mm:ss') FROM mails m JOIN mailboxes mb ON mb.id = m.mailbox_id "
+                    + "JOIN mailboxes dich ON dich.user_id = mb.user_id AND dich.name = 'SENT' "
+                    + "WHERE m.id = ? AND mb.name = 'SCHEDULED'", m.id);
+            if (soDong == 0) return false;
+            for (String ten : nguoiNhan) deliver(ten, m);
+            return true;
+        });
     }
 }

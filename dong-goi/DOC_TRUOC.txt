@@ -1,0 +1,28 @@
+﻿QSMAIL - MỞ CLIENT TRÊN MÁY KHÁC
+
+Máy này chỉ cần có Internet, không cần chung mạng với máy server.
+Giải nén hết file zip ra một thư mục trước khi mở.
+
+WINDOWS (không phải cài gì)
+  Bấm đúp MO_CLIENT.bat. Muốn mở nhiều cửa sổ thì bấm đúp nhiều lần.
+  Windows hỏi "Windows protected your PC" thì bấm More info, rồi Run anyway.
+
+LINUX (ví dụ máy ảo Ubuntu)
+  Mở thư mục Linux, bấm chuột phải vào chỗ trống, chọn Open in Terminal, rồi gõ:
+      bash mo-client.sh        mở 1 cửa sổ
+      bash mo-client.sh 5      mở 5 cửa sổ
+  Lần đầu, nếu máy chưa có Java thì script tự cài và hỏi mật khẩu của máy Linux.
+  Từ lần sau có thể bấm phím Windows, gõ qsmail rồi Enter để mở một cửa sổ.
+
+ĐĂNG NHẬP
+  Địa chỉ máy chủ đã điền sẵn (lấy từ file may-chu.txt).
+  Mỗi cửa sổ dùng một tài khoản khác nhau. Chưa có thì bấm "Tạo tài khoản".
+
+KHÔNG KẾT NỐI ĐƯỢC
+  1. Mở trình duyệt vào địa chỉ trong may-chu.txt, thêm https:// ở trước.
+     Thấy dòng "QSMAIL server đang chạy" là server đã sẵn sàng.
+  2. Không thấy thì máy server chưa chạy "1. MailServer" hoặc đang mất Internet.
+  3. Phòng thi không có Internet: cho các máy vào chung một Wi-Fi rồi bấm "Tìm máy chủ",
+     hoặc gõ IP của máy server vào ô Địa chỉ máy chủ (trong máy ảo thì phải gõ IP).
+     Ghi IP đó vào may-chu.txt thì các cửa sổ mở sau tự điền sẵn.
+  4. Đồng hồ của máy phải đúng ngày giờ, sai nhiều thì không kết nối được.

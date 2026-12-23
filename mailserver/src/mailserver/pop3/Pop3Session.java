@@ -1,270 +1,191 @@
 package mailserver.pop3;
 
-import mailserver.*;
-import mailserver.MailStore.Mail;
-
-import java.io.*;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Xu ly 1 phien POP3 (RFC 1939): AUTHORIZATION -> TRANSACTION -> UPDATE.
- * Lenh: USER, PASS, STAT, LIST, RETR, DELE, RSET, NOOP, TOP, UIDL, QUIT
- * + lenh mo rong REG <user> <pass> de dang ky tai khoan (chi truoc khi dang nhap).
- */
-public class Pop3Session implements Runnable {
+import mailserver.*;
+import mailserver.MailStore.Mail;
 
-    // 1 user chi co 1 phien POP3 tai 1 thoi diem
+/**
+ * 1 phien POP3 (RFC 1939), 3 trang thai:
+ *   AUTHORIZATION (USER, PASS)  ->  TRANSACTION (STAT, LIST, UIDL, RETR, TOP, DELE, RSET)  ->  UPDATE (QUIT, luc nay moi xoa that)
+ * Lenh them truoc khi dang nhap: REG, FORGOT, CHPASS.
+ * Lenh them sau khi dang nhap (uid = id thu trong CSDL, co tac dung ngay):
+ *   XSTATE  XSTAR uid 0|1  XSNOOZE uid ms  XMOVE uid INBOX|TRASH|DRAFTS  XRESTORE uid  XEMPTYTRASH  ATTACH id
+ */
+public class Pop3Session extends Session {
+    /** Cac hop thu dang mo: 1 tai khoan chi duoc 1 phien POP3 cung luc. */
     private static final Set<String> LOCKED = ConcurrentHashMap.newKeySet();
 
-    private enum State { AUTHORIZATION, TRANSACTION }
+    private enum TrangThai { AUTHORIZATION, TRANSACTION, UPDATE }
 
-    private final Socket socket;
-    private final UserStore users;
-
-    private State state = State.AUTHORIZATION;
-    private String username;
-    private String lockedUser;
-
-    private List<Mail> messages;     // snapshot luc dang nhap
-    private boolean[] deleted;
+    private TrangThai trangThai = TrangThai.AUTHORIZATION;
+    private String username;                             // tu lenh USER
+    private boolean daKhoa;                              // phien nay dang giu khoa trong LOCKED
+    private List<Mail> thu = List.of();                  // danh sach thu chup luc dang nhap
+    private final Set<Integer> choXoa = new HashSet<>(); // chi so cac thu da DELE
 
     public Pop3Session(Socket socket, UserStore users) {
-        this.socket = socket;
-        this.users = users;
+        super("POP3", socket, users, "-ERR Loi may chu, thu lai sau");
+    }
+
+    @Override protected String loiChao() { return "+OK POP3 server ready"; }
+
+    /** Luon nha khoa, ke ca khi client rot mang. */
+    @Override protected void ketThuc() {
+        if (daKhoa) LOCKED.remove(username);
+        daKhoa = false;
     }
 
     @Override
-    public void run() {
-        String peer = String.valueOf(socket.getRemoteSocketAddress());
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-             PrintWriter out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))) {
+    protected String xuLy(String lenh, String thamSo) {
+        String[] p = thamSo.trim().split("\\s+");
+        boolean chuaDangNhap = trangThai == TrangThai.AUTHORIZATION;
+        try {
+            return switch (lenh) {
+                case "NOOP" -> "+OK";
+                case "QUIT" -> quit();
+                case "CHPASS" -> p.length != 3 ? "-ERR Sai cu phap. Dung: CHPASS <username> <mat khau cu> <mat khau moi>"
+                        : ketQua(users.doiMatKhau(p[0], p[1], p[2]), "Doi mat khau thanh cong");              // [FR15]
+                case "REG", "FORGOT", "USER", "PASS" -> chuaDangNhap ? truocDangNhap(lenh, thamSo.trim(), p)
+                        : "-ERR Lenh nay chi dung truoc khi dang nhap";
+                default -> chuaDangNhap ? "-ERR Can dang nhap (USER/PASS) truoc" : trongHopThu(lenh, thamSo.trim(), p);
+            };
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+            return "-ERR Sai cu phap lenh " + lenh;
+        }
+    }
 
-            socket.setSoTimeout(Config.SESSION_TIMEOUT_MS);
-            send(out, "+OK POP3 server ready");
+    /** Doi kieu tra loi cua UserStore (null = thanh cong) thanh dong POP3. */
+    private static String ketQua(String loi, String thanhCong) { return loi == null ? "+OK " + thanhCong : "-ERR " + loi; }
+    private static String ketQua(boolean duoc) { return duoc ? "+OK" : "-ERR Khong tim thay thu"; }
 
-            String line;
-            while ((line = in.readLine()) != null) {
-                String up = line.toUpperCase();
-                String shown = up.startsWith("PASS") || up.startsWith("REG")
-                        ? line.split(" ")[0] + " ****" : line;
-                System.out.println("[POP3 <- " + peer + "] " + shown);
-                try {
-                    if (!handle(line, out)) break;
-                } catch (DbException e) {
-                    System.err.println("[POP3] Loi CSDL: " + e.getMessage());
-                    send(out, "-ERR Loi may chu, thu lai sau");
-                }
+    // ============================== AUTHORIZATION ==============================
+
+    private String truocDangNhap(String lenh, String thamSo, String[] p) {
+        switch (lenh) {
+            case "REG":                                                                                        // [FR01]
+                return p.length != 2 ? "-ERR Sai cu phap. Dung: REG <username> <password>"
+                        : ketQua(users.register(p[0], p[1]), "Tai khoan da duoc tao thanh cong");
+            case "FORGOT":                                                                                     // [FR14]
+                if (quaInternet) return "-ERR Chi cap lai duoc mat khau khi o cung mang voi may chu";       // khong thi nguoi la chiem duoc tai khoan
+                return thamSo.isEmpty() ? "-ERR Thieu username"
+                        : ketQua(users.datLaiMatKhau(thamSo, UserStore.MAT_KHAU_CAP_LAI),
+                                 "Mat khau da duoc cap lai la: " + UserStore.MAT_KHAU_CAP_LAI);
+            case "USER":
+                if (thamSo.isEmpty()) return "-ERR Thieu username";
+                username = UserStore.chuanHoa(thamSo);
+                return "+OK User accepted, gui PASS";
+            default:
+                return pass(thamSo);
+        }
+    }
+
+    /** [FR02] Dung mat khau thi khoa hop thu va chup danh sach thu. */
+    private String pass(String matKhau) {
+        if (username == null) return "-ERR Can gui USER truoc";
+        String ten = username;
+        username = null;                                    // sai thi phai gui lai USER
+        if (!users.authenticate(ten, matKhau)) return "-ERR Sai username hoac password";
+        if (!LOCKED.add(ten)) return "-ERR [IN-USE] Mailbox dang duoc phien khac su dung";
+        username = ten;
+        daKhoa = true;
+        thu = MailStore.list(ten);
+        trangThai = TrangThai.TRANSACTION;
+        return "+OK Dang nhap thanh cong, " + thu.size() + " thu trong hop";
+    }
+
+    // ============================== TRANSACTION ==============================
+
+    private String trongHopThu(String lenh, String thamSo, String[] p) {
+        return switch (lenh) {
+            case "STAT" -> "+OK " + conLai().size() + " " + conLai().stream().mapToLong(i -> thu.get(i).size()).sum();
+            case "LIST" -> lietKe(thamSo, m -> String.valueOf(m.size()));
+            case "UIDL" -> lietKe(thamSo, m -> String.valueOf(m.id));                     // uid khong doi giua cac phien
+            case "RETR" -> {
+                Mail m = thu.get(chiSo(p[0]));
+                gui("+OK " + m.size() + " octets");
+                guiNhieuDong(m.render());
+                yield null;
             }
-        } catch (IOException e) {
-            System.err.println("[POP3] Loi ket noi " + peer + ": " + e.getMessage());
-        } finally {
-            releaseLock();   // dam bao nha khoa du client ngat dot ngot
-            try { socket.close(); } catch (IOException ignored) {}
-            System.out.println("[POP3] Dong ket noi " + peer);
-        }
+            case "TOP" -> top(thu.get(chiSo(p[0])), p.length > 1 ? Integer.parseInt(p[1]) : 0);
+            case "DELE" -> { choXoa.add(chiSo(p[0])); yield "+OK Thu " + p[0] + " duoc danh dau xoa"; }
+            case "RSET" -> { choXoa.clear(); yield "+OK"; }
+
+            case "XSTATE" -> xstate();                                                                        // [FR21]
+            case "XSTAR" -> ketQua(MailStore.ganSao(username, Long.parseLong(p[0]), p[1].equals("1")));       // [FR16]
+            case "XSNOOZE" -> ketQua(MailStore.tamAn(username, Long.parseLong(p[0]), Long.parseLong(p[1])));
+            case "XMOVE" -> Set.of("INBOX", "TRASH", "DRAFTS").contains(p[1].toUpperCase(Locale.ROOT))
+                    ? ketQua(MailStore.chuyen(username, Long.parseLong(p[0]), p[1].toUpperCase(Locale.ROOT)))
+                    : "-ERR Chi chuyen duoc sang INBOX, TRASH, DRAFTS";
+            case "XRESTORE" -> ketQua(MailStore.khoiPhuc(username, Long.parseLong(p[0])));
+            case "XEMPTYTRASH" -> "+OK Da xoa " + MailStore.donThungRac(username) + " thu";
+            case "ATTACH" -> attach(Long.parseLong(p[0]));                                                    // [FR12]
+            default -> "-ERR Lenh khong duoc ho tro";
+        };
     }
 
-    private boolean handle(String line, PrintWriter out) {
-        String[] parts = line.trim().split("\\s+", 2);
-        String cmd = parts[0].toUpperCase(Locale.ROOT);
-        String arg = parts.length > 1 ? parts[1].trim() : "";
-
-        switch (cmd) {
-            case "REG":  return reg(arg, out);
-            case "USER": return user(arg, out);
-            case "PASS": return pass(arg, out);
-            case "STAT": return stat(out);
-            case "LIST": return list(arg, out);
-            case "UIDL": return uidl(arg, out);
-            case "RETR": return retr(arg, out);
-            case "TOP":  return top(arg, out);
-            case "DELE": return dele(arg, out);
-            case "RSET": return rset(out);
-            case "NOOP": send(out, "+OK"); return true;
-            case "QUIT": return quit(out);
-            default:     send(out, "-ERR Lenh khong duoc ho tro"); return true;
-        }
+    /** Chi so (tu 0) cua cac thu chua bi DELE. */
+    private List<Integer> conLai() {
+        List<Integer> kq = new ArrayList<>();
+        for (int i = 0; i < thu.size(); i++) if (!choXoa.contains(i)) kq.add(i);
+        return kq;
     }
 
-    private boolean reg(String arg, PrintWriter out) {
-        if (state != State.AUTHORIZATION) {
-            send(out, "-ERR Chi dang ky duoc truoc khi dang nhap");
-            return true;
-        }
-        String[] p = arg.split("\\s+");
-        if (p.length != 2) {
-            send(out, "-ERR Sai cu phap. Dung: REG <username> <password>");
-            return true;
-        }
-        String err = users.register(p[0], p[1]);
-        send(out, err == null ? "+OK Tai khoan da duoc tao thanh cong" : "-ERR " + err);
-        return true;
+    /** So thu tu client gui len (tu 1) -> chi so (tu 0). Sai hoac da DELE thi coi nhu loi cu phap. */
+    private int chiSo(String so) {
+        int i = Integer.parseInt(so) - 1;
+        if (i < 0 || i >= thu.size() || choXoa.contains(i)) throw new NumberFormatException();
+        return i;
     }
 
-    private boolean user(String arg, PrintWriter out) {
-        if (state != State.AUTHORIZATION) send(out, "-ERR Lenh khong hop le o trang thai hien tai");
-        else if (arg.isEmpty()) send(out, "-ERR Thieu username");
-        else { username = UserStore.normalize(arg); send(out, "+OK User accepted, gui PASS"); }
-        return true;
+    /** LIST / UIDL: khong tham so thi liet ke het (nhieu dong), co so thu tu thi tra 1 dong. */
+    private String lietKe(String thamSo, java.util.function.Function<Mail, String> cot) {
+        if (!thamSo.isEmpty()) return "+OK " + thamSo + " " + cot.apply(thu.get(chiSo(thamSo)));
+        StringBuilder sb = new StringBuilder("+OK " + conLai().size() + " thu\r\n");
+        for (int i : conLai()) sb.append(i + 1).append(' ').append(cot.apply(thu.get(i))).append("\r\n");
+        return sb + ".";
     }
 
-    private boolean pass(String arg, PrintWriter out) {
-        if (state != State.AUTHORIZATION || username == null) {
-            send(out, "-ERR Can gui USER truoc");
-            return true;
-        }
-        String u = username;
-        username = null;
-        if (!users.authenticate(u, arg)) {
-            send(out, "-ERR Sai username hoac password");
-            return true;
-        }
-        if (!LOCKED.add(u)) {
-            send(out, "-ERR [IN-USE] Mailbox dang duoc phien khac su dung");
-            return true;
-        }
-        lockedUser = u;
-        username = u;
-        messages = MailStore.list(u);
-        deleted = new boolean[messages.size()];
-        state = State.TRANSACTION;
-        send(out, "+OK Dang nhap thanh cong, " + messages.size() + " thu trong hop");
-        return true;
+    /** TOP so n: header va n dong dau cua noi dung. */
+    private String top(Mail m, int soDong) {
+        if (soDong < 0) return "-ERR Sai cu phap lenh TOP";
+        String[] phan = m.render().split("\n\n", 2);
+        List<String> noiDung = List.of(phan[1].split("\n", -1));
+        gui("+OK");
+        guiNhieuDong(phan[0] + "\n\n" + String.join("\n", noiDung.subList(0, Math.min(soDong, noiDung.size()))));
+        return null;
     }
 
-    private boolean stat(PrintWriter out) {
-        if (!needTransaction(out)) return true;
-        int count = 0; long total = 0;
-        for (int i = 0; i < messages.size(); i++)
-            if (!deleted[i]) { count++; total += messages.get(i).size(); }
-        send(out, "+OK " + count + " " + total);
-        return true;
-    }
-
-    private boolean list(String arg, PrintWriter out) {
-        if (!needTransaction(out)) return true;
-        if (!arg.isEmpty()) {
-            int i = index(arg);
-            if (!valid(i)) send(out, "-ERR Khong ton tai thu so " + arg);
-            else send(out, "+OK " + (i + 1) + " " + messages.get(i).size());
-            return true;
-        }
-        StringBuilder sb = new StringBuilder();
-        int count = 0;
-        for (boolean d : deleted) if (!d) count++;
-        sb.append("+OK ").append(count).append(" thu\r\n");
-        for (int i = 0; i < messages.size(); i++)
-            if (!deleted[i]) sb.append(i + 1).append(' ').append(messages.get(i).size()).append("\r\n");
-        sb.append(".\r\n");
-        out.print(sb);
-        out.flush();
-        return true;
-    }
-
-    /** UIDL: ma dinh danh on dinh cua thu (= id trong CSDL), khong doi khi thu khac bi xoa. */
-    private boolean uidl(String arg, PrintWriter out) {
-        if (!needTransaction(out)) return true;
-        if (!arg.isEmpty()) {
-            int i = index(arg);
-            if (!valid(i)) send(out, "-ERR Khong ton tai thu so " + arg);
-            else send(out, "+OK " + (i + 1) + " " + messages.get(i).id);
-            return true;
-        }
+    /** Trang thai moi thu, 1 dong/thu: uid thuMuc thuMucCu|- sao anDen guiLuc. Client nho no ma khong phai RETR lai thu cu. */
+    private String xstate() {
         StringBuilder sb = new StringBuilder("+OK\r\n");
-        for (int i = 0; i < messages.size(); i++)
-            if (!deleted[i]) sb.append(i + 1).append(' ').append(messages.get(i).id).append("\r\n");
-        sb.append(".\r\n");
-        out.print(sb);
-        out.flush();
-        return true;
-    }
-
-    private boolean retr(String arg, PrintWriter out) {
-        if (!needTransaction(out)) return true;
-        int i = index(arg);
-        if (!valid(i)) { send(out, "-ERR Khong ton tai thu so " + arg); return true; }
-        Mail m = messages.get(i);
-        send(out, "+OK " + m.size() + " octets");
-        writeMultiline(out, m.render());
-        return true;
-    }
-
-    private boolean top(String arg, PrintWriter out) {
-        if (!needTransaction(out)) return true;
-        String[] p = arg.split("\\s+");
-        int i = index(p[0]);
-        int n;
-        try { n = p.length > 1 ? Integer.parseInt(p[1]) : 0; } catch (NumberFormatException e) { n = -1; }
-        if (!valid(i) || n < 0) { send(out, "-ERR Tham so khong hop le"); return true; }
-        String raw = messages.get(i).render();
-        int blank = raw.indexOf("\n\n");
-        String head = blank >= 0 ? raw.substring(0, blank + 1) : raw;
-        String body = blank >= 0 ? raw.substring(blank + 2) : "";
-        StringBuilder sb = new StringBuilder(head).append("\n");
-        String[] bl = body.split("\n", -1);
-        for (int k = 0; k < Math.min(n, bl.length); k++) sb.append(bl[k]).append("\n");
-        send(out, "+OK");
-        writeMultiline(out, sb.toString());
-        return true;
-    }
-
-    private boolean dele(String arg, PrintWriter out) {
-        if (!needTransaction(out)) return true;
-        int i = index(arg);
-        if (!valid(i)) send(out, "-ERR Khong ton tai thu so " + arg);
-        else { deleted[i] = true; send(out, "+OK Thu " + arg + " duoc danh dau xoa"); }
-        return true;
-    }
-
-    private boolean rset(PrintWriter out) {
-        if (!needTransaction(out)) return true;
-        Arrays.fill(deleted, false);
-        send(out, "+OK");
-        return true;
-    }
-
-    /** UPDATE state: chi khi QUIT moi xoa that su cac thu da danh dau DELE. */
-    private boolean quit(PrintWriter out) {
-        if (state == State.TRANSACTION) {
-            for (int i = 0; i < messages.size(); i++)
-                if (deleted[i]) MailStore.delete(lockedUser, messages.get(i).id);
+        for (int i : conLai()) {
+            Mail m = thu.get(i);
+            sb.append(m.id).append(' ').append(m.hopThu).append(' ').append(m.hopThuCu == null ? "-" : m.hopThuCu).append(' ')
+              .append(m.coSao ? 1 : 0).append(' ').append(m.anDen).append(' ').append(m.guiLuc).append("\r\n");
         }
-        send(out, "+OK Bye");
-        releaseLock();
-        return false;
+        return sb + ".";
     }
 
-    // ---- tien ich ----
-    private void writeMultiline(PrintWriter out, String content) {
-        for (String l : content.split("\n", -1)) {
-            if (l.startsWith(".")) out.print(".");   // byte-stuffing
-            out.print(l);
-            out.print("\r\n");
-        }
-        out.print(".\r\n");
-        out.flush();
+    /** ATTACH id: +OK so_byte, roi noi dung base64 moi dong 76 ky tu, ket thuc bang ".". */
+    private String attach(long tepId) {
+        MailStore.Tep t = MailStore.layTep(username, tepId);
+        if (t == null) return "-ERR Khong tim thay tep dinh kem";
+        gui("+OK " + t.duLieu().length);
+        guiNhieuDong(Base64.getMimeEncoder(76, new byte[]{'\n'}).encodeToString(t.duLieu()));
+        return null;
     }
 
-    private void releaseLock() {
-        if (lockedUser != null) { LOCKED.remove(lockedUser); lockedUser = null; }
-    }
+    // ============================== UPDATE ==============================
 
-    private boolean needTransaction(PrintWriter out) {
-        if (state != State.TRANSACTION) { send(out, "-ERR Can dang nhap (USER/PASS) truoc"); return false; }
-        return true;
-    }
-
-    private boolean valid(int i) { return i >= 0 && i < messages.size() && !deleted[i]; }
-
-    private static int index(String arg) {
-        try { return Integer.parseInt(arg.trim()) - 1; } catch (NumberFormatException e) { return -1; }
-    }
-
-    private static void send(PrintWriter out, String line) {
-        out.print(line + "\r\n");
-        out.flush();
+    /** Chi QUIT dung cach moi xoa that; rot mang giua chung thi thu van con. Nha khoa truoc khi chao tam biet. */
+    private String quit() {
+        trangThai = TrangThai.UPDATE;
+        for (int i : choXoa) MailStore.delete(username, thu.get(i).id);
+        ketThuc();
+        dangChay = false;
+        return "+OK Bye";
     }
 }

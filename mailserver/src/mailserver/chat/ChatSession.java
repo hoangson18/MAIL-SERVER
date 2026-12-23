@@ -1,152 +1,164 @@
 package mailserver.chat;
 
-import mailserver.DbException;
-import mailserver.UserStore;
-
-import java.io.*;
+import java.io.IOException;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.*;
+
+import mailserver.*;
+import mailserver.chat.ChatStore.Tin;
+import mailserver.chat.GroupStore.*;
 
 /**
- * Giao thuc chat (text, moi dong 1 lenh, UTF-8):
+ * 1 phien chat. Giao thuc tu thiet ke, moi dong 1 lenh UTF-8:
  *
- *  Client -> Server                         Server -> Client
- *  -----------------------------------      ------------------------------------------
- *  LOGIN <user> <pass>                      OK LOGIN | ERR <ly do>
- *  USERS                                    USERS a:1,b:0,...        (1 = online)
- *  MSG <den> <noi dung>                     MSG <tu> <den> <epochMs> <noi dung>
- *  ALL <noi dung>                           MSG <tu> * <epochMs> <noi dung>
- *  HISTORY <peer | *>                       HIST <tu> <den> <epochMs> <nd> ... HISTEND <peer>
- *  PING                                     PONG
- *  QUIT
- *                                           ONLINE <user> / OFFLINE <user>   (push)
- *                                           NEWMAIL <tu> <tieu de>           (push, thu moi)
- *                                           KICK <ly do>
+ *   Client gui                      Server tra / day xuong
+ *   LOGIN ten matkhau               OK LOGIN, USERS, tin chua nhan      | ERR ly do
+ *   USERS                           USERS an:1,binh:0 (1 = online)
+ *   MSG den noidung                 MSG tu den luc noidung              (ca 2 ben deu nhan)
+ *   ALL noidung                     MSG tu * luc noidung                (moi nguoi)
+ *   HISTORY nguoi|*                 HIST tu den luc noidung ... HISTEND nguoi
+ *   GCREATE a,b|- ten               GINFO id thanhvien ten, GMSG, GOPEN id
+ *   GADD id a,b / GLEAVE id         GINFO + GMSG .. ADD / GGONE id
+ *   GMSG id noidung                 GMSG id tu luc MSG noidung          (chi thanh vien hien tai)
+ *   GHISTORY id                     GHIST ... GHISTEND id
+ *   CALL ten / ACCEPT / HANGUP      CALL tu, CALLOK ten ma, CALLEND ten (goi thoai, xem CallHub)
+ *   PING / QUIT                     PONG
+ *   Server tu day: ONLINE ten, OFFLINE ten, NEWMAIL tu tieude, MAILSENT tieude, KICK lydo
  */
-public class ChatSession implements Runnable {
-
-    private final Socket socket;
-    private final UserStore users;
-    private PrintWriter out;
-    private String me;
+public class ChatSession extends Session {
+    private String me;                                     // null = chua dang nhap
 
     public ChatSession(Socket socket, UserStore users) {
-        this.socket = socket;
-        this.users = users;
+        super("CHAT", socket, users, "ERR Loi may chu");
+    }
+
+    @Override protected void ketThuc() { if (me != null) ChatHub.unregister(me, this); }
+    @Override protected synchronized void gui(String dong) { super.gui(dong); }     // mo cho ChatHub goi
+
+    void kick(String lyDo) {
+        gui("KICK " + lyDo);
+        dongSocket();
     }
 
     @Override
-    public void run() {
-        String peer = String.valueOf(socket.getRemoteSocketAddress());
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
-            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-
-            socket.setSoTimeout(30_000);          // 30s de dang nhap, sau do khong gioi han
-            String line;
-            while ((line = in.readLine()) != null) {
-                String[] p = line.trim().split(" ", 2);
-                String cmd = p[0].toUpperCase();
-                String arg = p.length > 1 ? p[1] : "";
-                try {
-                    if (me == null) {
-                        if (cmd.equals("LOGIN")) login(arg);
-                        else if (cmd.equals("QUIT")) break;
-                        else send("ERR Can LOGIN truoc");
-                        if (me != null) socket.setSoTimeout(0);
-                        continue;
-                    }
-                    if (!handle(cmd, arg)) break;
-                } catch (DbException e) {
-                    System.err.println("[CHAT] Loi CSDL: " + e.getMessage());
-                    send("ERR Loi may chu");
-                }
-            }
-        } catch (IOException e) {
-            System.err.println("[CHAT] Ket noi " + peer + " ket thuc: " + e.getMessage());
-        } finally {
-            if (me != null) ChatHub.unregister(me, this);
-            try { socket.close(); } catch (IOException ignored) {}
-            System.out.println("[CHAT] Dong ket noi " + peer + (me != null ? " (" + me + ")" : ""));
+    protected String xuLy(String lenh, String thamSo) throws IOException {
+        if (lenh.equals("QUIT")) { dangChay = false; return null; }
+        if (me == null) return lenh.equals("LOGIN") ? login(thamSo) : "ERR Can LOGIN truoc";
+        String[] p = thamSo.split(" ", 2);
+        String dau = p[0], sau = p.length > 1 ? p[1].trim() : "";
+        switch (lenh) {
+            case "USERS":    return ChatHub.danhSach(users.allUsernames());
+            case "MSG":      return tinRieng(UserStore.chuanHoa(dau), sau);
+            case "ALL":      return tinChung(thamSo.trim());
+            case "HISTORY":  return lichSu(dau.equals("*") ? "*" : UserStore.chuanHoa(dau));
+            case "GCREATE":  return taoNhom(tachTen(dau), sau);
+            case "GADD":     return themNguoi(so(dau), tachTen(sau));
+            case "GLEAVE":   return roiNhom(so(dau));
+            case "GMSG":     return tinNhom(so(dau), sau);
+            case "GHISTORY": return lichSuNhom(so(dau));
+            case "CALL":     return CallHub.goi(me, UserStore.chuanHoa(dau));
+            case "ACCEPT":   return CallHub.nhan(me);
+            case "HANGUP":   CallHub.ketThuc(me); return null;
+            case "PING":     return "PONG";
+            default:         return "ERR Lenh khong ho tro";
         }
     }
 
-    private void login(String arg) {
-        String[] f = arg.split(" ", 2);
-        if (f.length != 2 || !users.authenticate(f[0], f[1])) {
-            send("ERR Sai username hoac password");
-            return;
-        }
-        me = UserStore.normalize(f[0]);
+    /** Dang nhap xong thi giao luon nhung gi da bo lo luc offline. */
+    private String login(String thamSo) throws IOException {
+        String[] p = thamSo.split(" ", 2);
+        if (p.length < 2 || !users.authenticate(p[0], p[1])) return "ERR Sai username hoac password";
+        me = UserStore.chuanHoa(p[0]);
+        socket.setSoTimeout(0);                            // chat giu ket noi mai, khong tinh thoi gian im lang
+        gui("OK LOGIN");
         ChatHub.register(me, this);
-        send("OK LOGIN");
-        send(ChatHub.userListLine(users.allUsernames()));
-        for (ChatStore.Msg m : ChatStore.takePending(me)) send(m.line("MSG")); // tin nhan luc offline
+        gui(ChatHub.danhSach(users.allUsernames()));
+        for (Tin t : ChatStore.layTinCho(me)) gui(t.dong("MSG"));
+        for (Nhom n : GroupStore.nhomCua(me)) gui(n.dong());
+        for (TinNhom t : GroupStore.layTinCho(me)) gui(t.dong("GMSG"));
         ChatHub.broadcast("ONLINE " + me, me);
         System.out.println("[CHAT] " + me + " online");
+        return null;
     }
 
-    private boolean handle(String cmd, String arg) {
-        switch (cmd) {
-            case "USERS":
-                send(ChatHub.userListLine(users.allUsernames()));
-                break;
+    // ============================== [FR10] chat rieng, chat chung ==============================
 
-            case "MSG": {
-                String[] p = arg.split(" ", 2);
-                String to = UserStore.normalize(p[0]);
-                String text = p.length > 1 ? clean(p[1]) : "";
-                if (text.isEmpty()) { send("ERR Tin nhan rong"); break; }
-                if (to.equals(me) || !users.exists(to)) { send("ERR Nguoi nhan khong hop le: " + p[0]); break; }
-                boolean online = ChatHub.isOnline(to);
-                ChatStore.Msg m = ChatStore.save(me, to, text, online);
-                String line = m.line("MSG");
-                if (online) ChatHub.sendTo(to, line);
-                send(line);   // echo cho nguoi gui (client chi hien tin da qua server)
-                break;
-            }
-
-            case "ALL": {
-                String text = clean(arg);
-                if (text.isEmpty()) { send("ERR Tin nhan rong"); break; }
-                ChatStore.Msg m = ChatStore.save(me, null, text, true);
-                ChatHub.broadcast(m.line("MSG"), null);   // gui cho tat ca ke ca nguoi gui
-                break;
-            }
-
-            case "HISTORY": {
-                String peer = arg.trim().equals("*") ? "*" : UserStore.normalize(arg);
-                for (ChatStore.Msg m : ChatStore.history(me, peer)) send(m.line("HIST"));
-                send("HISTEND " + peer);
-                break;
-            }
-
-            case "PING":
-                send("PONG");
-                break;
-
-            case "QUIT":
-                return false;
-
-            default:
-                send("ERR Lenh khong ho tro");
-        }
-        return true;
+    private String tinRieng(String den, String noiDung) {
+        if (noiDung.isEmpty()) return "ERR Tin nhan rong";
+        if (den.equals(me) || !users.exists(den)) return "ERR Nguoi nhan khong hop le: " + den;
+        Tin t = ChatStore.luu(me, den, noiDung, ChatHub.isOnline(den));
+        ChatHub.sendTo(den, t.dong("MSG"));
+        return t.dong("MSG");                              // gui lai cho chinh minh: client chi hien tin da qua server
     }
 
-    /** Gui 1 dong (co the duoc goi tu thread khac nen can synchronized). */
-    synchronized void send(String line) {
-        if (out == null) return;
-        out.print(line + "\n");
-        out.flush();
+    private String tinChung(String noiDung) {
+        if (noiDung.isEmpty()) return "ERR Tin nhan rong";
+        ChatHub.broadcast(ChatStore.luu(me, "*", noiDung, true).dong("MSG"), null);
+        return null;
     }
 
-    void kick(String reason) {
-        send("KICK " + reason);
-        try { socket.close(); } catch (IOException ignored) {}
+    private String lichSu(String voiAi) {
+        for (Tin t : ChatStore.lichSu(me, voiAi)) gui(t.dong("HIST"));
+        return "HISTEND " + voiAi;
     }
 
-    private static String clean(String s) {
-        return s.replace('\r', ' ').replace('\n', ' ').trim();
+    // ============================== [FR11] nhom ==============================
+
+    private String taoNhom(List<String> thanhVien, String ten) {
+        if (ten.isEmpty()) return "ERR Cu phap: GCREATE <thanh vien|-> <ten nhom>";
+        ThayDoi td = GroupStore.tao(me, ten.substring(0, Math.min(ten.length(), 50)), thanhVien);
+        thongBao(td);
+        return "GOPEN " + td.nhom().id();
     }
+
+    private String themNguoi(long id, List<String> thanhVien) {
+        ThayDoi td = GroupStore.them(id, me, thanhVien);
+        if (td == null) return "GGONE " + id;              // minh khong o trong nhom nay
+        if (td.suKien().isEmpty()) return "ERR Khong co ai moi de them (ten sai hoac da o trong nhom)";
+        thongBao(td);
+        return null;
+    }
+
+    private String roiNhom(long id) {
+        ThayDoi td = GroupStore.roi(id, me);
+        if (td != null) thongBao(td);                      // chi nguoi o lai moi nhan su kien LEAVE
+        return "GGONE " + id;
+    }
+
+    private String tinNhom(long id, String noiDung) {
+        if (id < 0 || noiDung.isEmpty()) return "ERR Tin nhan nhom rong hoac sai cu phap";
+        TinNhom t = GroupStore.dangTin(id, me, noiDung);
+        if (t == null) return "GGONE " + id;
+        phat(GroupStore.nhom(id).thanhVien(), t);
+        return null;
+    }
+
+    private String lichSuNhom(long id) {
+        if (!GroupStore.laThanhVien(id, me)) return "GGONE " + id;
+        for (TinNhom t : GroupStore.lichSu(id)) gui(t.dong("GHIST"));
+        return "GHISTEND " + id;
+    }
+
+    /** Bao cho cac thanh vien hien tai: thong tin nhom moi nhat roi toi cac su kien (NEW chi gui cho nguoi tao). */
+    private void thongBao(ThayDoi td) {
+        for (String ten : td.nhom().thanhVien()) ChatHub.sendTo(ten, td.nhom().dong());
+        for (TinNhom sk : td.suKien()) phat(sk.loai().equals("NEW") ? List.of(me) : td.nhom().thanhVien(), sk);
+    }
+
+    /** Gui tin cho thanh vien dang online va danh dau ho da nhan; nguoi offline se nhan khi dang nhap. */
+    private static void phat(List<String> thanhVien, TinNhom t) {
+        List<String> daNhan = new ArrayList<>();
+        for (String ten : thanhVien) if (ChatHub.sendTo(ten, t.dong("GMSG"))) daNhan.add(ten);
+        GroupStore.danhDauDaNhan(t, daNhan);
+    }
+
+    // ============================== tien ich ==============================
+
+    private static List<String> tachTen(String ds) {
+        List<String> kq = new ArrayList<>(Mime.tachDiaChi(ds));
+        kq.remove("-");
+        return kq;
+    }
+
+    private static long so(String s) { return s.matches("\\d{1,18}") ? Long.parseLong(s) : -1; }
 }

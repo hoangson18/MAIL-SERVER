@@ -1,39 +1,33 @@
 package mailserver;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /**
- * Server TCP da luong dung chung cho SMTP / POP3 / CHAT.
- * Accept loop + ExecutorService (toi da Config.MAX_CLIENTS client dong thoi, moi client 1 thread).
- * Khi qua tai se tra loi "busy" va dong ket noi thay vi lam nghen server.
+ * Server TCP da luong dung chung cho SMTP / POP3 / CHAT / cong Internet: 1 thread accept + 1 pool phuc vu (moi client 1 thread).
+ * Du 200 client thi client tiep theo nhan cau bao ban roi bi dong ket noi, server khong bi nghen.
  */
 public class TcpServer implements Runnable {
-
-    private final String name;
+    private final String ten;
     private final int port;
-    private final Function<Socket, Runnable> sessionFactory;
-    private final String busyReply;
+    private final Function<Socket, Runnable> taoPhien;
+    private final String cauBaoBan;
     private final ExecutorService pool;
 
-    public TcpServer(String name, int port, Function<Socket, Runnable> sessionFactory, String busyReply) {
-        this.name = name;
+    public TcpServer(String ten, int port, Function<Socket, Runnable> taoPhien, String cauBaoBan) {
+        this.ten = ten;
         this.port = port;
-        this.sessionFactory = sessionFactory;
-        this.busyReply = busyReply;
-
-        AtomicInteger counter = new AtomicInteger();
-        this.pool = new ThreadPoolExecutor(
-                0, Config.MAX_CLIENTS, 60L, TimeUnit.SECONDS,
-                new SynchronousQueue<>(),
-                r -> {
-                    Thread t = new Thread(r, name + "-worker-" + counter.incrementAndGet());
+        this.taoPhien = taoPhien;
+        this.cauBaoBan = cauBaoBan;
+        AtomicInteger soThuTu = new AtomicInteger();
+        // SynchronousQueue: khong xep hang, co client la giao ngay cho 1 thread (het thread -> RejectedExecutionException)
+        pool = new ThreadPoolExecutor(0, Config.SO_CLIENT_TOI_DA, 60, TimeUnit.SECONDS, new SynchronousQueue<>(),
+                viec -> {
+                    Thread t = new Thread(viec, ten + "-worker-" + soThuTu.incrementAndGet());
                     t.setDaemon(true);
                     return t;
                 });
@@ -41,31 +35,31 @@ public class TcpServer implements Runnable {
 
     @Override
     public void run() {
-        // bind 0.0.0.0 -> nhan duoc ket noi tu may khac trong mang
         try (ServerSocket server = new ServerSocket()) {
             server.setReuseAddress(true);
-            server.bind(new InetSocketAddress(port));
-            System.out.println("[" + name + "] Dang lang nghe tai port " + port);
+            server.bind(noiNghe());
+            System.out.println("[" + ten + "] Dang lang nghe tai port " + port);
             while (true) {
                 Socket client = server.accept();
                 client.setKeepAlive(true);
                 try {
-                    pool.execute(sessionFactory.apply(client));
-                } catch (RejectedExecutionException full) {
+                    pool.execute(taoPhien.apply(client));
+                } catch (RejectedExecutionException quaTai) {
                     reject(client);
                 }
             }
         } catch (IOException e) {
-            System.err.println("[" + name + "] Loi server: " + e.getMessage());
+            System.err.println("[" + ten + "] Loi server: " + e.getMessage());
         }
     }
 
+    /** 0.0.0.0: nhan ket noi tu moi may trong mang. */
+    protected InetSocketAddress noiNghe() { return new InetSocketAddress(port); }
+
     private void reject(Socket client) {
+        System.err.println("[" + ten + "] Qua tai, tu choi " + client.getRemoteSocketAddress());
         try (client) {
-            OutputStream o = client.getOutputStream();
-            o.write((busyReply + "\r\n").getBytes());
-            o.flush();
-        } catch (IOException ignored) {}
-        System.err.println("[" + name + "] Qua tai, tu choi " + client.getRemoteSocketAddress());
+            client.getOutputStream().write((cauBaoBan + "\r\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) { /* client da bo di */ }
     }
 }

@@ -1,0 +1,3 @@
+# Giu dung kieu xuong dong khi clone ve may khac: Linux can LF, file .bat can CRLF
+*.sh  text eol=lf
+*.bat text eol=crlf

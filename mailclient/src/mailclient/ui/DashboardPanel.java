@@ -1,239 +1,133 @@
 package mailclient.ui;
 
 import java.awt.*;
-import java.util.List;
+import java.util.*;
 import javax.swing.*;
 
-import mailclient.model.Mail;
+/** Khung sau dang nhap: thanh tren (menu, logo, tim kiem, tai khoan) + cot trai (Thu / Chat / Nhom) + noi dung. */
+class DashboardPanel extends JPanel {
+    enum Muc {
+        THU("Thư", Icons.MAIL, "Tìm trong thư"),
+        CHAT("Chat", Icons.CHAT, "Tìm người để trò chuyện"),
+        NHOM("Nhóm", Icons.GROUP, "Tìm nhóm");
 
-/**
- * Giao diện chính sau khi đăng nhập:
- *   [Hộp thư]  -> [Soạn thư] [Hộp thư đến]
- *   [Trò chuyện]
- */
-public class DashboardPanel extends JPanel {
-    public interface SendListener    { void onSend(String to, String subject, String body); }
-    public interface RefreshListener { void onRefresh(); }
-    public interface DeleteListener  { void onDelete(Mail mail); }
-    public interface LogoutListener  { void onLogout(); }
+        final String ten, goiYTim;
+        final Icons hinh;
+        Muc(String ten, Icons hinh, String goiYTim) { this.ten = ten; this.hinh = hinh; this.goiYTim = goiYTim; }
+    }
 
-    private static final int TAB_MAIL = 0;
-    private static final int TAB_CHAT = 1;
+    private final MainFrame khung;
+    private final CardLayout the = new CardLayout();
+    private final JPanel noiDung = new JPanel(the);
+    private final Map<Muc, NutMuc> nut = new EnumMap<>(Muc.class);
+    private final HintField oTim = new HintField("");
+    private final PaintButton nutTaiKhoan;
+    private Muc dangMo = Muc.THU;
+    private String ten = "?";
 
-    private final JLabel userLabel = new JLabel();
+    DashboardPanel(MainFrame khung) {
+        super(new BorderLayout());
+        this.khung = khung;
+        setBackground(Theme.NEN);
 
-    private final JTextField toField = new JTextField();
-    private final JTextField subjectField = new JTextField();
-    private final JTextArea bodyArea = new JTextArea(12, 40);
-
-    private final DefaultListModel<Mail> listModel = new DefaultListModel<>();
-    private final JList<Mail> mailList = new JList<>(listModel);
-    private final JTextArea reader = new JTextArea();
-
-    private final JTabbedPane mainTabs = new JTabbedPane();
-    private final JTabbedPane mailTabs = new JTabbedPane();
-    private final ChatPanel chatPanel;
-
-    public DashboardPanel(SendListener sendListener,
-                          RefreshListener refreshListener,
-                          DeleteListener deleteListener,
-                          LogoutListener logoutListener,
-                          ChatPanel chatPanel) {
-        this.chatPanel = chatPanel;
-        setLayout(new BorderLayout());
-
-        JPanel top = new JPanel(new BorderLayout());
-        JButton logoutButton = new JButton("Đăng xuất");
-        logoutButton.addActionListener(e -> logoutListener.onLogout());
-        top.add(userLabel, BorderLayout.WEST);
-        top.add(logoutButton, BorderLayout.EAST);
-        top.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-
-        mailTabs.addTab("Soạn thư", createComposePanel(sendListener));
-        mailTabs.addTab("Hộp thư đến", createInboxPanel(refreshListener, deleteListener));
-
-        mainTabs.addTab("Hộp thư", mailTabs);
-        mainTabs.addTab("Trò chuyện", chatPanel);
-        mainTabs.addChangeListener(e -> {
-            int i = mainTabs.getSelectedIndex();
-            chatPanel.setActive(i == TAB_CHAT);
-            if (i == TAB_MAIL && mailTabs.getSelectedIndex() == 1) clearNewMailMark();
+        // ---- thanh tren ----
+        JComponent logo = Theme.hinh(145, 40, g -> {
+            Theme.logo(g, 2, 8, 30);
+            g.setFont(Theme.font(Font.PLAIN, 22));
+            g.setColor(Theme.CHU_PHU);
+            Theme.chu(g, "QSMAIL", 42, 40);
         });
-        mailTabs.addChangeListener(e -> {
-            if (mailTabs.getSelectedIndex() == 1) clearNewMailMark();
-        });
+        JPanel trai = Theme.hang(FlowLayout.LEFT, 4, FlatButton.hinh(Icons.MENU, "Thanh bên", this::anHienThanhBen), logo);
+        trai.setPreferredSize(new Dimension(240, 48));
+        oTim.setFont(Theme.font(Font.PLAIN, 16));
+        JComponent kinhLup = Theme.hinh(56, 48, g -> Icons.SEARCH.ve(g, 16, 12, 24, Theme.CHU_PHU));
+        RoundPanel hopTim = new RoundPanel(new Color(0xEAF1FB), null, 48,
+                Theme.khung(Theme.le(0, 0, 0, 16), "West", kinhLup, "Center", oTim));
+        hopTim.setMaximumSize(new Dimension(720, 48));                       // cua so hep thi tu co lai
+        Box giuaTren = Box.createHorizontalBox();
+        giuaTren.add(hopTim);
+        nutTaiKhoan = new PaintButton(40, 40, this::menuTaiKhoan) {
+            @Override protected void ve(Graphics2D g, int w, int h) { Theme.avatar(g, ten, 2, 2, 36, false); }
+        };
+        add(Theme.khung(Theme.le(8, 12, 8, 16), "West", trai, "Center", giuaTren,
+                "East", Theme.giua(nutTaiKhoan)), "North");
 
-        add(top, BorderLayout.NORTH);
-        add(mainTabs, BorderLayout.CENTER);
-    }
-
-    // ---------- Soạn thư ----------
-    private JPanel createComposePanel(SendListener sendListener) {
-        JPanel compose = new JPanel(new BorderLayout(6, 6));
-        compose.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-
-        JPanel header = new JPanel(new GridLayout(2, 2, 6, 6));
-        header.add(new JLabel("Người nhận (cách nhau bằng dấu phẩy):"));
-        header.add(toField);
-        header.add(new JLabel("Tiêu đề:"));
-        header.add(subjectField);
-
-        bodyArea.setLineWrap(true);
-        bodyArea.setWrapStyleWord(true);
-
-        compose.add(header, BorderLayout.NORTH);
-        compose.add(new JScrollPane(bodyArea), BorderLayout.CENTER);
-
-        JButton sendButton = new JButton("Gửi");
-        sendButton.addActionListener(e -> sendListener.onSend(
-                toField.getText().trim(), subjectField.getText().trim(), bodyArea.getText()));
-
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        buttons.add(sendButton);
-        compose.add(buttons, BorderLayout.SOUTH);
-        return compose;
-    }
-
-    // ---------- Hộp thư đến ----------
-    private JPanel createInboxPanel(RefreshListener refreshListener, DeleteListener deleteListener) {
-        JPanel inbox = new JPanel(new BorderLayout(6, 6));
-        inbox.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-
-        JButton refreshButton = new JButton("Làm mới");
-        refreshButton.addActionListener(e -> refreshListener.onRefresh());
-
-        JButton replyButton = new JButton("Trả lời");
-        replyButton.addActionListener(e -> reply());
-
-        JButton deleteButton = new JButton("Xóa");
-        deleteButton.addActionListener(e -> {
-            Mail mail = mailList.getSelectedValue();
-            if (mail == null) return;
-            int ok = JOptionPane.showConfirmDialog(this, "Xóa thư \"" + subjectOf(mail) + "\"?",
-                    "Xác nhận", JOptionPane.YES_NO_OPTION);
-            if (ok == JOptionPane.YES_OPTION) deleteListener.onDelete(mail);
-        });
-
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        toolbar.add(refreshButton);
-        toolbar.add(replyButton);
-        toolbar.add(deleteButton);
-
-        reader.setEditable(false);
-        reader.setLineWrap(true);
-        reader.setWrapStyleWord(true);
-
-        mailList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        mailList.setCellRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                          boolean selected, boolean focused) {
-                Mail m = (Mail) value;
-                return super.getListCellRendererComponent(list,
-                        shortName(m.from) + " — " + subjectOf(m), index, selected, focused);
-            }
-        });
-        mailList.addListSelectionListener(e -> {
-            Mail m = mailList.getSelectedValue();
-            if (m == null || e.getValueIsAdjusting()) return;
-            reader.setText("Từ: " + m.from
-                    + "\nĐến: " + m.to
-                    + "\nNgày: " + m.date
-                    + "\nTiêu đề: " + m.subject
-                    + "\n" + "-".repeat(50) + "\n"
-                    + m.body);
-            reader.setCaretPosition(0);
-        });
-
-        JScrollPane listScroll = new JScrollPane(mailList);
-        listScroll.setPreferredSize(new Dimension(260, 0));
-
-        inbox.add(toolbar, BorderLayout.NORTH);
-        inbox.add(listScroll, BorderLayout.WEST);
-        inbox.add(new JScrollPane(reader), BorderLayout.CENTER);
-        return inbox;
-    }
-
-    private void reply() {
-        Mail m = mailList.getSelectedValue();
-        if (m == null) return;
-        toField.setText(shortName(m.from));
-        String s = subjectOf(m);
-        subjectField.setText(s.regionMatches(true, 0, "Re:", 0, 3) ? s : "Re: " + s);
-        bodyArea.setText("\n\n--- " + m.from + " đã viết ---\n" + m.body);
-        bodyArea.setCaretPosition(0);
-        mailTabs.setSelectedIndex(0);
-        bodyArea.requestFocusInWindow();
-    }
-
-    private static String shortName(String address) {
-        int at = address.indexOf('@');
-        return at > 0 ? address.substring(0, at) : address;
-    }
-
-    private static String subjectOf(Mail m) {
-        return m.subject.isEmpty() ? "(không tiêu đề)" : m.subject;
-    }
-
-    // ---------- API cho MainFrame ----------
-    public void setUser(String username, String host) {
-        userLabel.setText("Đăng nhập: " + username + " @ " + host);
-    }
-
-    /** Hiển thị thư (mới nhất lên đầu), cố giữ lại thư đang chọn. */
-    public void showMails(List<Mail> mails) {
-        Mail selected = mailList.getSelectedValue();
-        String keepUid = selected == null ? null : selected.uid;
-
-        listModel.clear();
-        for (int i = mails.size() - 1; i >= 0; i--) listModel.addElement(mails.get(i));
-
-        reader.setText("");
-        if (keepUid != null) {
-            for (int i = 0; i < listModel.size(); i++) {
-                if (keepUid.equals(listModel.get(i).uid)) {
-                    mailList.setSelectedIndex(i);
-                    break;
-                }
-            }
+        // ---- cot trai ----
+        JPanel cot = Theme.cot(Theme.le(4, 0, 0, 0));
+        for (Muc m : Muc.values()) {
+            NutMuc b = new NutMuc(m);
+            nut.put(m, b);
+            cot.add(b);
         }
+        add(cot, "West");
+
+        noiDung.setOpaque(false);
+        noiDung.add(khung.hopThu, "thu");
+        noiDung.add(khung.chat, "chat");
+        add(noiDung, "Center");
+
+        Theme.khiGo(oTim, () -> {                                                    // [FR08]
+            if (dangMo == Muc.THU) khung.hopThu.loc(oTim.getText()); else khung.chat.loc(oTim.getText());
+        });
+        mo(Muc.THU);
     }
 
-    /** Đánh dấu có thư mới trên tiêu đề tab (khi người dùng chưa xem Hộp thư đến). */
-    public void markNewMail() {
-        boolean viewing = mainTabs.getSelectedIndex() == TAB_MAIL && mailTabs.getSelectedIndex() == 1;
-        if (!viewing) {
-            mailTabs.setTitleAt(1, "Hộp thư đến (mới)");
-            mainTabs.setTitleAt(TAB_MAIL, "Hộp thư (mới)");
+    void mo(Muc muc) {
+        oTim.setText("");                                   // bo loc cua muc dang mo truoc khi chuyen sang muc khac
+        dangMo = muc;
+        nut.values().forEach(Component::repaint);
+        oTim.setGoiY(muc.goiYTim);
+        khung.chat.hienThi(muc != Muc.THU, muc == Muc.NHOM);
+        the.show(noiDung, muc == Muc.THU ? "thu" : "chat");
+    }
+
+    void datSo(Muc muc, int so) {
+        nut.get(muc).so = so;
+        nut.get(muc).repaint();
+    }
+
+    void datTen(String ten) {
+        this.ten = ten;
+        nutTaiKhoan.setToolTipText(ten);
+        nutTaiKhoan.repaint();
+    }
+
+    private void anHienThanhBen() {
+        if (dangMo == Muc.THU) khung.hopThu.anHienThanhBen(); else khung.chat.anHienThanhBen();
+    }
+
+    private void menuTaiKhoan() {
+        new QuickMenu().tieuDe(khung.taiKhoan().ten() + " @ " + khung.taiKhoan().mayChu())
+                .muc("Đổi mật khẩu", khung::doiMatKhau)
+                .muc("Đăng xuất", khung::dangXuat)
+                .hien(nutTaiKhoan, -160, nutTaiKhoan.getHeight() + 4);
+    }
+
+    /** Nut o cot trai: hinh trong vien thuoc, chu ben duoi, huy hieu so chua doc. */
+    private final class NutMuc extends PaintButton {
+        private final Muc muc;
+        private final String chu;
+        private int so;
+
+        NutMuc(Muc muc) {
+            super(72, 70, () -> mo(muc));
+            this.muc = muc;
+            chu = muc.ten;
         }
-    }
 
-    private void clearNewMailMark() {
-        mailTabs.setTitleAt(1, "Hộp thư đến");
-        mainTabs.setTitleAt(TAB_MAIL, "Hộp thư");
-    }
+        @Override public Dimension getMaximumSize() { return getPreferredSize(); }
 
-    public void setUnreadChat(int total) {
-        mainTabs.setTitleAt(TAB_CHAT, total > 0 ? "Trò chuyện (" + total + ")" : "Trò chuyện");
-    }
-
-    public void clearCompose() {
-        toField.setText("");
-        subjectField.setText("");
-        bodyArea.setText("");
-    }
-
-    public void clearInbox() {
-        listModel.clear();
-        reader.setText("");
-    }
-
-    public void resetView() {
-        clearCompose();
-        clearInbox();
-        clearNewMailMark();
-        setUnreadChat(0);
-        mainTabs.setSelectedIndex(TAB_MAIL);
-        mailTabs.setSelectedIndex(0);
+        @Override protected void ve(Graphics2D g, int w, int h) {
+            boolean chon = dangMo == muc;
+            if (chon || reChuot) {
+                g.setColor(chon ? Theme.NEN_CHON : Theme.RE_CHUOT);
+                g.fillRoundRect(8, 2, 56, 32, 32, 32);
+            }
+            muc.hinh.ve(g, 25, 7, 22, chon ? Theme.XANH_DAM : Theme.CHU_PHU);
+            g.setFont(Theme.font(chon ? Font.BOLD : Font.PLAIN, 12));
+            g.setColor(chon ? Theme.CHU : Theme.CHU_PHU);
+            Theme.chu(g, chu, (w - g.getFontMetrics().stringWidth(chu)) / 2, 90);
+            Theme.huyHieu(g, so, 64, 9, Theme.DO);
+        }
     }
 }
