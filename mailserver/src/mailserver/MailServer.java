@@ -12,7 +12,8 @@ public class MailServer {
         try {
             Database.init();
             UserStore users = new UserStore();
-            users.importLegacyIfEmpty("users.txt");
+            if (Config.TEST) CsdlTest.taoTaiKhoan(users);
+            else users.importLegacyIfEmpty("users.txt");
             users.ensureDefaultMailboxes();
             Tls.khoiDong();
 
@@ -29,6 +30,7 @@ public class MailServer {
             System.out.println("SMTP: " + Config.CONG_SMTP + " | POP3: " + Config.CONG_POP3
                     + " | CHAT: " + Config.CONG_CHAT + " | UDP: " + Config.CONG_UDP + " | INTERNET: " + Config.CONG_INTERNET);
             if (!Config.TEN_MIEN_INTERNET.isEmpty()) System.out.println("Client o mang khac nhap dia chi: " + Config.TEN_MIEN_INTERNET);
+            if (Config.TEST) System.out.println("CHE DO TEST: chi dung trong may nay. Tai khoan an, binh, cuong, mat khau 1234");
             System.out.println("Nhan Ctrl+C de dung server.");
             for (Thread t : dichVu) t.join();
         } catch (DbException e) {

@@ -12,6 +12,7 @@ import java.util.function.Supplier;
  *   capNhat  : INSERT / UPDATE / DELETE   them    : INSERT va lay id vua sinh
  *   giaoDich : gom nhieu cau thanh 1 giao dich (loi thi rollback het)
  * Tham so luon truyen qua dau ? cua PreparedStatement -> chan SQL injection.
+ * Che do test (Config.TEST) cung chay cac cau SQL nay, nhung tren CSDL rieng khong can SQL Server, xem CsdlTest.
  */
 public final class Database {
     private Database() {}
@@ -77,7 +78,7 @@ public final class Database {
     private static <T> T chay(String sql, boolean layId, Object[] thamSo, ChayLenh<T> viec) {
         Connection chung = GIAO_DICH.get();
         try (Connection rieng = chung == null ? ketNoi(Config.DB_TEN) : null;
-             PreparedStatement ps = (chung == null ? rieng : chung).prepareStatement(sql,
+             PreparedStatement ps = (chung == null ? rieng : chung).prepareStatement(Config.TEST ? CsdlTest.dich(sql) : sql,
                      layId ? Statement.RETURN_GENERATED_KEYS : Statement.NO_GENERATED_KEYS)) {
             for (int i = 0; i < thamSo.length; i++) ps.setObject(i + 1, thamSo[i]);
             return viec.chay(ps);
@@ -90,6 +91,7 @@ public final class Database {
 
     private static Connection ketNoi(String csdl) throws SQLException {
         Properties dangNhap = new Properties();
+        if (Config.TEST) return driver.connect(CsdlTest.DIA_CHI, dangNhap);
         if (Config.DB_USER.isEmpty()) {
             dangNhap.put("integratedSecurity", "true");
         } else {
@@ -106,10 +108,11 @@ public final class Database {
      */
     @SuppressWarnings("resource")                                         // giu mo suot thoi gian server chay
     private static Driver napDriver() {
-        var jar = Config.duongDan(Config.DB_DRIVER).toAbsolutePath();
+        var jar = Config.duongDan(Config.TEST ? CsdlTest.DRIVER : Config.DB_DRIVER).toAbsolutePath();
+        String lop = Config.TEST ? "org.h2.Driver" : "com.microsoft.sqlserver.jdbc.SQLServerDriver";
         try {
             return (Driver) new URLClassLoader(new URL[] {jar.toUri().toURL()})
-                    .loadClass("com.microsoft.sqlserver.jdbc.SQLServerDriver").getDeclaredConstructor().newInstance();
+                    .loadClass(lop).getDeclaredConstructor().newInstance();
         } catch (ReflectiveOperationException | IOException e) {
             throw new DbException("Khong thay driver JDBC: " + jar, e);
         }
@@ -144,7 +147,7 @@ public final class Database {
     /** Tao CSDL, bang, chi muc neu chua co. Chay lai nhieu lan van an toan; CSDL cu duoc bo sung cot moi. */
     public static void init() {
         driver = napDriver();
-        taoCsdl();
+        if (!Config.TEST) taoCsdl();                                      // H2 tu tao file khi ket noi lan dau
 
         taoBang("users", """
                 id            INT IDENTITY(1,1) PRIMARY KEY,
@@ -210,7 +213,7 @@ public final class Database {
         taoChiMuc("idx_chat_pending", "chat_messages(receiver_id, delivered)");
         taoChiMuc("idx_group_messages_group", "group_messages(group_id, id)");
         taoChiMuc("idx_group_members_user", "group_members(user_id)");
-        System.out.println("[DB] San sang: " + Config.DB_MAY + " / " + Config.DB_TEN);
+        System.out.println("[DB] San sang: " + (Config.TEST ? CsdlTest.THU_MUC : Config.DB_MAY + " / " + Config.DB_TEN));
     }
 
     private static void taoCsdl() {
@@ -220,7 +223,8 @@ public final class Database {
         } catch (SQLException e) {
             throw new DbException(e.getMessage() + "\n  -> May chu: " + MAY_CHU + ", tai khoan: "
                     + (Config.DB_USER.isEmpty() ? "(Windows)" : Config.DB_USER)
-                    + "\n  -> Xem muc 'Cai dat SQL Server' trong README.md", e);
+                    + "\n  -> Xem muc 'Cai dat SQL Server' trong README.md"
+                    + "\n  -> May khong co SQL Server ma chi muon test: trong VS Code chon '4. Tu test tren 1 may'", e);
         }
     }
 

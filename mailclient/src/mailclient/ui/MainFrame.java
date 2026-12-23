@@ -7,6 +7,7 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 import javax.swing.*;
 
+import mailclient.Config;
 import mailclient.model.Account;
 import mailclient.net.Pop3Client;
 
@@ -31,7 +32,7 @@ public class MainFrame extends JFrame {
     private int phien;                   // tang moi lan dang nhap / dang xuat, de bo ket qua cua viec nen da cu
 
     public MainFrame() {
-        super("QSMAIL Client");
+        super("QSMAIL Client" + (Config.TEST == null ? "" : " - TEST"));
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setIconImages(java.util.List.of(Theme.bieuTuong(16), Theme.bieuTuong(32), Theme.bieuTuong(64)));
         goc.add(dangNhap, "dangnhap");

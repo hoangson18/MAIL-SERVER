@@ -136,6 +136,10 @@ class AuthPanel extends JPanel {
         mayChu.setText(Config.MAY_CHU_DIEN_SAN != null ? Config.MAY_CHU_DIEN_SAN : p.getProperty("maychu", "127.0.0.1"));
         ten.setText(p.getProperty("ten", ""));
         tls.setSelected(Boolean.parseBoolean(p.getProperty("tls")));
+        if (Config.TEST != null) {                                        // server test luon co an, binh, cuong / 1234
+            ten.setText(Config.TEST);
+            matKhau.setText("1234");
+        }
     }
 
     void nho(Account tk) {

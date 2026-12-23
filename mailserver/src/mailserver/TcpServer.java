@@ -53,8 +53,7 @@ public class TcpServer implements Runnable {
         }
     }
 
-    /** 0.0.0.0: nhan ket noi tu moi may trong mang. */
-    protected InetSocketAddress noiNghe() { return new InetSocketAddress(port); }
+    protected InetSocketAddress noiNghe() { return Config.noiNghe(port); }
 
     private void reject(Socket client) {
         System.err.println("[" + ten + "] Qua tai, tu choi " + client.getRemoteSocketAddress());

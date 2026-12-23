@@ -5,20 +5,51 @@
             "type": "java",
             "name": "1. MailServer",
             "request": "launch",
-            "mainClass": "mailserver.MailServer"
+            "mainClass": "mailserver.MailServer",
+            "presentation": { "order": 1 }
         },
         {
             "type": "java",
             "name": "2. MailClient",
             "request": "launch",
             "mainClass": "mailclient.MailClient",
-            "suppressMultipleSessionWarning": true
-        }
+            "suppressMultipleSessionWarning": true,
+            "presentation": { "order": 2 }
+        },
+        // Server test sẵn sàng thì VS Code tự mở "Test: 3 client". Dữ liệu test nằm riêng, không cần SQL Server
+        {
+            "type": "java",
+            "name": "4. Tự test trên 1 máy",
+            "request": "launch",
+            "mainClass": "mailserver.MailServer",
+            "vmArgs": "-Dtest",
+            "serverReadyAction": { "pattern": "dang chay|Nhan Ctrl", "action": "startDebugging", "name": "Test: 3 client" },
+            "presentation": { "order": 4 }
+        },
+        {
+            "type": "java",
+            "name": "5. Thêm 1 client test",
+            "request": "launch",
+            "mainClass": "mailclient.MailClient",
+            "vmArgs": "-Dtest",
+            "suppressMultipleSessionWarning": true,
+            "presentation": { "order": 5 }
+        },
+        // Mục 4 dùng, không hiện trong danh sách
+        { "type": "java", "name": "Test: an", "request": "launch", "mainClass": "mailclient.MailClient", "vmArgs": "-Dtest=an", "presentation": { "hidden": true } },
+        { "type": "java", "name": "Test: binh", "request": "launch", "mainClass": "mailclient.MailClient", "vmArgs": "-Dtest=binh", "presentation": { "hidden": true } },
+        { "type": "java", "name": "Test: cuong", "request": "launch", "mainClass": "mailclient.MailClient", "vmArgs": "-Dtest=cuong", "presentation": { "hidden": true } }
     ],
     "compounds": [
         {
             "name": "3. Mở 5 MailClient",
-            "configurations": ["2. MailClient", "2. MailClient", "2. MailClient", "2. MailClient", "2. MailClient"]
+            "configurations": ["2. MailClient", "2. MailClient", "2. MailClient", "2. MailClient", "2. MailClient"],
+            "presentation": { "order": 3 }
+        },
+        {
+            "name": "Test: 3 client",
+            "configurations": ["Test: an", "Test: binh", "Test: cuong"],
+            "presentation": { "hidden": true }
         }
     ]
 }

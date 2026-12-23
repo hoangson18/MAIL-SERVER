@@ -7,6 +7,7 @@
 | Muốn | Cách làm trong VS Code |
 |---|---|
 | Chạy app | `Ctrl+Shift+D`, chọn **1. MailServer** rồi bấm ▷, chờ `=== Mail Server dang chay ===`; sau đó chọn **2. MailClient** rồi bấm ▷, bấm mấy lần thì có bấy nhiêu cửa sổ (**3. Mở 5 MailClient** mở 5 cái cùng lúc) |
+| Tự test, máy không có SQL Server | Chọn **4. Tự test trên 1 máy** rồi bấm ▷: server test và 3 client `an`, `binh`, `cuong` tự mở, chỉ việc bấm **Đăng nhập**. Dữ liệu và cổng riêng, không đụng tới server chính |
 | Tìm theo chức năng | `Ctrl+Shift+F`, gõ mã chức năng, ví dụ `[FR12]`: hiện mọi chỗ liên quan ở cả client lẫn server (bảng mã ở mục 3) |
 | Tìm theo tiếng Việt | `Ctrl+Shift+F`, gõ **không dấu**: `gui thu`, `dang ky`, `khoa hop thu`. Chú thích trong code đều viết không dấu |
 | Mở file | `Ctrl+P`, gõ tên file |
@@ -27,6 +28,7 @@ mailserver/src/mailserver/
   CongInternet   cổng chung 5002 cho client ở mạng khác: đọc tên dịch vụ rồi giao cho SMTP, POP3, CHAT, VOICE
   Tls            chứng chỉ, bọc socket thành TLS
   Database       5 hàm chạy SQL + tạo bảng
+  CsdlTest       CSDL của chế độ tự test trên 1 máy (H2, không cần SQL Server)
   UserStore      tài khoản, băm mật khẩu           MailStore   thư, tệp đính kèm, thùng rác...
   Mime           tách thư nhận được thành chữ + tệp
   smtp/          SmtpServer, SmtpSession, DelayedSender (hẹn giờ)
@@ -54,12 +56,12 @@ dong-goi-client.bat           tạo CHO_MAY_KIA.zip để chép sang máy Window
 | Mã | Chức năng | Client | Server | Lệnh mạng |
 |---|---|---|---|---|
 | FR01 | Đăng ký | [AuthPanel.gui](mailclient/src/mailclient/ui/AuthPanel.java#L85) → [Pop3Client.dangKy](mailclient/src/mailclient/net/Pop3Client.java#L114) | [Pop3Session.truocDangNhap](mailserver/src/mailserver/pop3/Pop3Session.java#L66) → [UserStore.register](mailserver/src/mailserver/UserStore.java#L47) | `REG` |
-| FR02 | Đăng nhập | [MainFrame.dangNhap](mailclient/src/mailclient/ui/MainFrame.java#L109) → [Pop3Client.dangNhap](mailclient/src/mailclient/net/Pop3Client.java#L20) | [Pop3Session.pass](mailserver/src/mailserver/pop3/Pop3Session.java#L86) → [UserStore.authenticate](mailserver/src/mailserver/UserStore.java#L38) | `USER`, `PASS` |
-| FR03 | Soạn, gửi thư | [ComposePopup.gui](mailclient/src/mailclient/ui/ComposePopup.java#L161) → [MailController.gui](mailclient/src/mailclient/ui/MailController.java#L135) → [SmtpClient.guiThu](mailclient/src/mailclient/net/SmtpClient.java#L19) | [SmtpSession.data](mailserver/src/mailserver/smtp/SmtpSession.java#L114) → [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L57) | `EHLO` … `DATA` |
-| FR04 | Cc/Bcc, liên kết, chữ ký, emoji, thư nháp | [ComposePopup.thanhCongCu](mailclient/src/mailclient/ui/ComposePopup.java#L75), [QuickMenu.emoji](mailclient/src/mailclient/ui/QuickMenu.java#L55), [SmtpClient.luuNhap](mailclient/src/mailclient/net/SmtpClient.java#L33) | [SmtpSession.save](mailserver/src/mailserver/smtp/SmtpSession.java#L136) → [MailStore.luuNhap](mailserver/src/mailserver/MailStore.java#L71) | `SAVE` |
-| FR05 | Hộp thư đến, thư chưa đọc | [Pop3Client.taiThu](mailclient/src/mailclient/net/Pop3Client.java#L50) → [MailPanel.hienThu](mailclient/src/mailclient/ui/MailPanel.java#L108), [ReadState](mailclient/src/mailclient/model/ReadState.java#L13) | [Pop3Session.trongHopThu](mailserver/src/mailserver/pop3/Pop3Session.java#L101) → [MailStore.list](mailserver/src/mailserver/MailStore.java#L99) | `LIST`, `UIDL`, `RETR` |
-| FR06 | Hộp thư đã gửi | [MailPanel.ThuMuc](mailclient/src/mailclient/ui/MailPanel.java#L21) | [MailStore.deliverSentCopy](mailserver/src/mailserver/MailStore.java#L68) | |
-| FR07 | Đọc, trả lời, xóa thư | [MailReader.hien](mailclient/src/mailclient/ui/MailReader.java#L64), [MailController.traLoi](mailclient/src/mailclient/ui/MailController.java#L101), [MailController.xoaHan](mailclient/src/mailclient/ui/MailController.java#L70) | [Pop3Session.quit](mailserver/src/mailserver/pop3/Pop3Session.java#L184) → [MailStore.delete](mailserver/src/mailserver/MailStore.java#L174) | `DELE`, `QUIT` |
+| FR02 | Đăng nhập | [MainFrame.dangNhap](mailclient/src/mailclient/ui/MainFrame.java#L110) → [Pop3Client.dangNhap](mailclient/src/mailclient/net/Pop3Client.java#L20) | [Pop3Session.pass](mailserver/src/mailserver/pop3/Pop3Session.java#L86) → [UserStore.authenticate](mailserver/src/mailserver/UserStore.java#L38) | `USER`, `PASS` |
+| FR03 | Soạn, gửi thư | [ComposePopup.gui](mailclient/src/mailclient/ui/ComposePopup.java#L161) → [MailController.gui](mailclient/src/mailclient/ui/MailController.java#L135) → [SmtpClient.guiThu](mailclient/src/mailclient/net/SmtpClient.java#L19) | [SmtpSession.data](mailserver/src/mailserver/smtp/SmtpSession.java#L114) → [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L68) | `EHLO` … `DATA` |
+| FR04 | Cc/Bcc, liên kết, chữ ký, emoji, thư nháp | [ComposePopup.thanhCongCu](mailclient/src/mailclient/ui/ComposePopup.java#L75), [QuickMenu.emoji](mailclient/src/mailclient/ui/QuickMenu.java#L55), [SmtpClient.luuNhap](mailclient/src/mailclient/net/SmtpClient.java#L33) | [SmtpSession.save](mailserver/src/mailserver/smtp/SmtpSession.java#L136) → [MailStore.luuNhap](mailserver/src/mailserver/MailStore.java#L82) | `SAVE` |
+| FR05 | Hộp thư đến, thư chưa đọc | [Pop3Client.taiThu](mailclient/src/mailclient/net/Pop3Client.java#L50) → [MailPanel.hienThu](mailclient/src/mailclient/ui/MailPanel.java#L108), [ReadState](mailclient/src/mailclient/model/ReadState.java#L13) | [Pop3Session.trongHopThu](mailserver/src/mailserver/pop3/Pop3Session.java#L101) → [MailStore.list](mailserver/src/mailserver/MailStore.java#L107) | `LIST`, `UIDL`, `RETR` |
+| FR06 | Hộp thư đã gửi | [MailPanel.ThuMuc](mailclient/src/mailclient/ui/MailPanel.java#L21) | [MailStore.deliverSentCopy](mailserver/src/mailserver/MailStore.java#L79) | |
+| FR07 | Đọc, trả lời, xóa thư | [MailReader.hien](mailclient/src/mailclient/ui/MailReader.java#L64), [MailController.traLoi](mailclient/src/mailclient/ui/MailController.java#L101), [MailController.xoaHan](mailclient/src/mailclient/ui/MailController.java#L70) | [Pop3Session.quit](mailserver/src/mailserver/pop3/Pop3Session.java#L184) → [MailStore.delete](mailserver/src/mailserver/MailStore.java#L188) | `DELE`, `QUIT` |
 | FR08 | Tìm thư (không cần gõ dấu) | [MailPanel.loc](mailclient/src/mailclient/ui/MailPanel.java#L157) → [Mail.khop](mailclient/src/mailclient/model/Mail.java#L95) | | |
 | FR09 | Báo thư mới tức thì | [ChatController.xuLy](mailclient/src/mailclient/ui/ChatController.java#L132) | [ChatHub.baoThuMoi](mailserver/src/mailserver/chat/ChatHub.java#L47) | `NEWMAIL` |
 | FR10 | Chat riêng, chat chung | gửi [ChatController.guiTin](mailclient/src/mailclient/ui/ChatController.java#L191), nhận [ChatController.nhanTin](mailclient/src/mailclient/ui/ChatController.java#L116) | [ChatSession.tinRieng](mailserver/src/mailserver/chat/ChatSession.java#L86), [ChatSession.tinChung](mailserver/src/mailserver/chat/ChatSession.java#L94) → [ChatStore.luu](mailserver/src/mailserver/chat/ChatStore.java#L21) | `MSG`, `ALL`, `HISTORY` |
@@ -67,16 +69,16 @@ dong-goi-client.bat           tạo CHO_MAY_KIA.zip để chép sang máy Window
 | FR12 | Tệp đính kèm | gửi [MimeBuilder.build](mailclient/src/mailclient/net/MimeBuilder.java#L19), tải [Pop3Client.taiTep](mailclient/src/mailclient/net/Pop3Client.java#L85), qua chat [ChatController.guiTep](mailclient/src/mailclient/ui/ChatController.java#L197) | [Mime.phanTich](mailserver/src/mailserver/Mime.java#L27), [Pop3Session.attach](mailserver/src/mailserver/pop3/Pop3Session.java#L173) | MIME base64, `ATTACH` |
 | FR13 | Chặn gửi ra ngoài domain | báo lỗi ở [SmtpClient.guiThu](mailclient/src/mailclient/net/SmtpClient.java#L19) | [SmtpSession.rcpt](mailserver/src/mailserver/smtp/SmtpSession.java#L102) | mã `550` |
 | FR14 | Quên mật khẩu | [AuthPanel.quenMatKhau](mailclient/src/mailclient/ui/AuthPanel.java#L93) → [Pop3Client.quenMatKhau](mailclient/src/mailclient/net/Pop3Client.java#L117) | [UserStore.datLaiMatKhau](mailserver/src/mailserver/UserStore.java#L65) | `FORGOT` |
-| FR15 | Đổi mật khẩu | [MainFrame.doiMatKhau](mailclient/src/mailclient/ui/MainFrame.java#L151) → [Pop3Client.doiMatKhau](mailclient/src/mailclient/net/Pop3Client.java#L120) | [UserStore.doiMatKhau](mailserver/src/mailserver/UserStore.java#L76) | `CHPASS` |
-| FR16 | Dấu sao, tạm ẩn, thùng rác | [MailController.ganSao](mailclient/src/mailclient/ui/MailController.java#L79), [MailController.tamAn](mailclient/src/mailclient/ui/MailController.java#L73), [MailController.vaoThungRac](mailclient/src/mailclient/ui/MailController.java#L63) | [MailStore.ganSao](mailserver/src/mailserver/MailStore.java#L141), [MailStore.tamAn](mailserver/src/mailserver/MailStore.java#L146), [MailStore.chuyen](mailserver/src/mailserver/MailStore.java#L154), [MailStore.khoiPhuc](mailserver/src/mailserver/MailStore.java#L162) | `XSTAR`, `XSNOOZE`, `XMOVE`, `XRESTORE` |
+| FR15 | Đổi mật khẩu | [MainFrame.doiMatKhau](mailclient/src/mailclient/ui/MainFrame.java#L152) → [Pop3Client.doiMatKhau](mailclient/src/mailclient/net/Pop3Client.java#L120) | [UserStore.doiMatKhau](mailserver/src/mailserver/UserStore.java#L76) | `CHPASS` |
+| FR16 | Dấu sao, tạm ẩn, thùng rác | [MailController.ganSao](mailclient/src/mailclient/ui/MailController.java#L79), [MailController.tamAn](mailclient/src/mailclient/ui/MailController.java#L73), [MailController.vaoThungRac](mailclient/src/mailclient/ui/MailController.java#L63) | [MailStore.ganSao](mailserver/src/mailserver/MailStore.java#L149), [MailStore.tamAn](mailserver/src/mailserver/MailStore.java#L154), [MailStore.chuyen](mailserver/src/mailserver/MailStore.java#L162), [MailStore.khoiPhuc](mailserver/src/mailserver/MailStore.java#L173) | `XSTAR`, `XSNOOZE`, `XMOVE`, `XRESTORE` |
 | **FR17** | **Tìm máy chủ trong LAN** | [AuthPanel.timMayChu](mailclient/src/mailclient/ui/AuthPanel.java#L100) → [ServerFinder.tim](mailclient/src/mailclient/net/ServerFinder.java#L15) | [UdpServer.run](mailserver/src/mailserver/UdpServer.java#L20) | UDP `QSMAIL?` |
 | **FR18** | **Gọi thoại** | [ChatController.goi](mailclient/src/mailclient/ui/ChatController.java#L264), [CallDialog](mailclient/src/mailclient/ui/CallDialog.java#L9), [VoiceClient](mailclient/src/mailclient/net/VoiceClient.java#L17) | [CallHub](mailserver/src/mailserver/chat/CallHub.java#L14), [UdpServer.chuyenAmThanh](mailserver/src/mailserver/UdpServer.java#L34) | `CALL`, `ACCEPT`, `HANGUP` + UDP (qua Internet: `VOICE`) |
 | **FR19** | **Mã hóa TLS** | [Conn.batTls](mailclient/src/mailclient/net/Conn.java#L45) → [TlsClient](mailclient/src/mailclient/net/TlsClient.java#L17) | [Session.batTls](mailserver/src/mailserver/Session.java#L85) → [Tls.boc](mailserver/src/mailserver/Tls.java#L38) | `STARTTLS`, `STLS` |
-| **FR20** | **Hẹn giờ gửi** | [ComposePopup.menuHenGio](mailclient/src/mailclient/ui/ComposePopup.java#L190) → [SmtpClient.guiThu](mailclient/src/mailclient/net/SmtpClient.java#L19) | [SmtpSession.mail](mailserver/src/mailserver/smtp/SmtpSession.java#L87), [MailStore.henGio](mailserver/src/mailserver/MailStore.java#L79), [DelayedSender](mailserver/src/mailserver/smtp/DelayedSender.java#L10) | `HOLDUNTIL=` |
+| **FR20** | **Hẹn giờ gửi** | [ComposePopup.menuHenGio](mailclient/src/mailclient/ui/ComposePopup.java#L190) → [SmtpClient.guiThu](mailclient/src/mailclient/net/SmtpClient.java#L19) | [SmtpSession.mail](mailserver/src/mailserver/smtp/SmtpSession.java#L87), [MailStore.henGio](mailserver/src/mailserver/MailStore.java#L90), [DelayedSender](mailserver/src/mailserver/smtp/DelayedSender.java#L10) | `HOLDUNTIL=` |
 | **FR21** | **Chỉ tải thư mới (không tải lại hết)** | [Pop3Client.taiThu](mailclient/src/mailclient/net/Pop3Client.java#L50) | [Pop3Session.xstate](mailserver/src/mailserver/pop3/Pop3Session.java#L162) | `XSTATE` |
 | **FR22** | **Trả lời tất cả, chuyển tiếp** | [MailController.traLoi](mailclient/src/mailclient/ui/MailController.java#L101), [MailController.chuyenTiep](mailclient/src/mailclient/ui/MailController.java#L112) | | |
 | **FR23** | **Đánh dấu chưa đọc / đọc hết** | [MailPanel.danhDau](mailclient/src/mailclient/ui/MailPanel.java#L173), [MailPanel.docHet](mailclient/src/mailclient/ui/MailPanel.java#L178) | | |
-| **FR24** | **Nhớ máy chủ + tên, tự nối lại chat** | [AuthPanel.nho](mailclient/src/mailclient/ui/AuthPanel.java#L141), [ChatController.matKetNoi](mailclient/src/mailclient/ui/ChatController.java#L83) | | |
+| **FR24** | **Nhớ máy chủ + tên, tự nối lại chat** | [AuthPanel.nho](mailclient/src/mailclient/ui/AuthPanel.java#L145), [ChatController.matKetNoi](mailclient/src/mailclient/ui/ChatController.java#L83) | | |
 | **FR25** | **Kết nối khi hai máy khác mạng (qua Internet)** | [Internet.noi](mailclient/src/mailclient/net/Internet.java#L28) | [CongInternet.phucVu](mailserver/src/mailserver/CongInternet.java#L29), [VoiceSession](mailserver/src/mailserver/chat/VoiceSession.java#L11) | dòng đầu: `SMTP`, `POP3`, `CHAT`, `VOICE ma` |
 
 Chữ đậm = chức năng mới thêm, chưa có trong báo cáo.
@@ -87,11 +89,11 @@ Chữ đậm = chức năng mới thêm, chưa có trong báo cáo.
 |---|---|---|
 | Server mở cổng, nhận client ở đâu? | `ServerSocket.bind()` rồi lặp `accept()`; SMTP, POP3, CHAT dùng chung 1 lớp | [TcpServer.run](mailserver/src/mailserver/TcpServer.java#L37) |
 | Nhiều client cùng lúc thì sao? | Mỗi client 1 thread lấy từ `ThreadPoolExecutor`, tối đa 200 | [TcpServer (hàm tạo)](mailserver/src/mailserver/TcpServer.java#L28) |
-| Quá tải thì sao? | Trả lời câu "bận" đúng giao thức rồi đóng, server không treo | [TcpServer.reject](mailserver/src/mailserver/TcpServer.java#L59) |
+| Quá tải thì sao? | Trả lời câu "bận" đúng giao thức rồi đóng, server không treo | [TcpServer.reject](mailserver/src/mailserver/TcpServer.java#L58) |
 | 1 phiên làm việc chạy thế nào? | Đọc 1 dòng, tách `LENH tham so`, gọi `xuLy()`, gửi trả lời; hết phiên thì `finally` dọn dẹp | [Session.run](mailserver/src/mailserver/Session.java#L50) |
 | Client gửi, nhận qua socket ở đâu? | Mỗi lệnh 1 dòng UTF-8, kết thúc `\r\n` | [Conn.gui](mailclient/src/mailclient/net/Conn.java#L53), [Conn.doc](mailclient/src/mailclient/net/Conn.java#L69) |
-| Chống treo khi mạng chậm? | Client: chờ kết nối 5 giây, chờ trả lời 10 giây; server: im lặng 5 phút thì ngắt | [Config (client)](mailclient/src/mailclient/Config.java#L18), [Config (server)](mailserver/src/mailserver/Config.java#L39) |
-| Vì sao giao diện không bị đơ? | Gọi mạng ở luồng nền bằng `SwingWorker`, xong mới cập nhật giao diện | [MainFrame.chayNen](mailclient/src/mailclient/ui/MainFrame.java#L65) |
+| Chống treo khi mạng chậm? | Client: chờ kết nối 5 giây, chờ trả lời 10 giây; server: im lặng 5 phút thì ngắt | [Config (client)](mailclient/src/mailclient/Config.java#L24), [Config (server)](mailserver/src/mailserver/Config.java#L46) |
+| Vì sao giao diện không bị đơ? | Gọi mạng ở luồng nền bằng `SwingWorker`, xong mới cập nhật giao diện | [MainFrame.chayNen](mailclient/src/mailclient/ui/MainFrame.java#L66) |
 | Đồng bộ giữa các thread ở đâu? | `synchronized gui()` vì thread khác cũng gửi vào phiên này; danh sách online là `ConcurrentHashMap` | [Session.gui](mailserver/src/mailserver/Session.java#L94), [ChatHub](mailserver/src/mailserver/chat/ChatHub.java#L8) |
 | UDP dùng ở đâu, vì sao? | Tìm máy chủ (cần broadcast) và tiếng nói (cần nhanh, mất vài gói vẫn nghe được). Thư, tin nhắn dùng TCP vì không được mất. Client ở mạng khác thì tiếng nói cũng đi bằng TCP | [UdpServer.run](mailserver/src/mailserver/UdpServer.java#L20), [VoiceClient](mailclient/src/mailclient/net/VoiceClient.java#L17) |
 | Broadcast ở đâu? | `setBroadcast(true)`, gửi tới địa chỉ broadcast của từng card mạng | [ServerFinder.tim](mailclient/src/mailclient/net/ServerFinder.java#L15) |
@@ -100,10 +102,10 @@ Chữ đậm = chức năng mới thêm, chưa có trong báo cáo.
 | `DELE` xong sao thư vẫn còn? | Mới chỉ đánh dấu, `QUIT` đúng cách mới xóa thật; rớt mạng thì thư không mất | [Pop3Session.quit](mailserver/src/mailserver/pop3/Pop3Session.java#L184) |
 | 2 máy mở cùng 1 hộp thư? | Hộp thư bị khóa bằng tập `LOCKED`, máy sau nhận `[IN-USE]` và tự thử lại tối đa 10 giây | [Pop3Session.pass](mailserver/src/mailserver/pop3/Pop3Session.java#L86), [Pop3Client.dangNhap](mailclient/src/mailclient/net/Pop3Client.java#L20) |
 | Mật khẩu lưu thế nào? | PBKDF2-HMAC-SHA256, 10.000 vòng, salt riêng từng người; không lưu mật khẩu thô | [UserStore.bam](mailserver/src/mailserver/UserStore.java#L56) |
-| Chống SQL injection? | Tham số luôn đi qua dấu `?` của `PreparedStatement` | [Database.chay](mailserver/src/mailserver/Database.java#L77) |
-| Gửi cho 3 người mà lỗi giữa chừng? | Cả lượt gửi nằm trong 1 giao dịch, lỗi thì rollback hết | [Database.giaoDich](mailserver/src/mailserver/Database.java#L57), [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L57) |
+| Chống SQL injection? | Tham số luôn đi qua dấu `?` của `PreparedStatement` | [Database.chay](mailserver/src/mailserver/Database.java#L78) |
+| Gửi cho 3 người mà lỗi giữa chừng? | Cả lượt gửi nằm trong 1 giao dịch, lỗi thì rollback hết | [Database.giaoDich](mailserver/src/mailserver/Database.java#L58), [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L68) |
 | Chống mạo danh người gửi? | `MAIL FROM` phải trùng tài khoản đã `AUTH`, không thì mã 553 | [SmtpSession.mail](mailserver/src/mailserver/smtp/SmtpSession.java#L87) |
-| Bcc giấu thế nào? | Bcc chỉ nằm ở `RCPT TO`, không ghi vào header; bản lưu cho người nhận bỏ Bcc | [MimeBuilder.build](mailclient/src/mailclient/net/MimeBuilder.java#L19), [MailStore.deliver](mailserver/src/mailserver/MailStore.java#L65) |
+| Bcc giấu thế nào? | Bcc chỉ nằm ở `RCPT TO`, không ghi vào header; bản lưu cho người nhận bỏ Bcc | [MimeBuilder.build](mailclient/src/mailclient/net/MimeBuilder.java#L19), [MailStore.deliver](mailserver/src/mailserver/MailStore.java#L76) |
 | Tệp đính kèm gửi thế nào? | MIME `multipart/mixed`, tệp đổi sang base64, mỗi dòng 76 ký tự | [MimeBuilder.build](mailclient/src/mailclient/net/MimeBuilder.java#L19), [Mime.phanTich](mailserver/src/mailserver/Mime.java#L27) |
 | Nhắn cho người đang offline? | Lưu vào CSDL (`delivered = 0`), lúc họ đăng nhập thì giao | [ChatSession.login](mailserver/src/mailserver/chat/ChatSession.java#L68), [ChatStore.layTinCho](mailserver/src/mailserver/chat/ChatStore.java#L39) |
 | Rớt mạng thì chat biết bằng cách nào? | 30 giây gửi `PING` 1 lần, 90 giây không nghe gì là mất mạng; 5 giây sau tự nối lại | [ChatClient](mailclient/src/mailclient/net/ChatClient.java#L14), [ChatController.matKetNoi](mailclient/src/mailclient/ui/ChatController.java#L83) |
@@ -118,7 +120,8 @@ Chữ đậm = chức năng mới thêm, chưa có trong báo cáo.
 | Qua đường hầm thì server có biết IP thật của client không? | Có. Socket chỉ thấy `127.0.0.1`, nhưng đường hầm chèn dòng `PROXY TCP4 <IP thật>` ở đầu | [Session.tuInternet](mailserver/src/mailserver/Session.java#L35) |
 | Client chạy trên Linux có phải viết lại không? | Không. Java chạy trên máy ảo JVM nên cùng 1 file `qsmail-client.jar` chạy trên cả Windows và Linux. Chỉ khác ở emoji: phông màu của Linux thì Java không vẽ được, app hiện tên hình thay vào | [Theme.thayEmoji](mailclient/src/mailclient/ui/Theme.java#L68), [Theme.veDuoc](mailclient/src/mailclient/ui/Theme.java#L62) |
 | Mở ra Internet có an toàn không? | Cổng 5002 chỉ nghe trong máy nên bắt buộc đi qua đường hầm có TLS; 10 giây không gửi đúng tên dịch vụ thì đóng; lệnh `FORGOT` từ Internet bị từ chối. Không dùng thì tắt server | [CongInternet.noiNghe](mailserver/src/mailserver/CongInternet.java#L25), [Pop3Session.truocDangNhap](mailserver/src/mailserver/pop3/Pop3Session.java#L66) |
-| Các bảng CSDL tạo ở đâu? | Tự tạo lúc khởi động, chạy lại nhiều lần vẫn an toàn | [Database.init](mailserver/src/mailserver/Database.java#L145) |
+| Các bảng CSDL tạo ở đâu? | Tự tạo lúc khởi động, chạy lại nhiều lần vẫn an toàn | [Database.init](mailserver/src/mailserver/Database.java#L148) |
+| Chế độ tự test không cần SQL Server là sao? | Server chính luôn dùng SQL Server. Chạy với tham số `-Dtest` thì cùng code đó dùng H2, một hệ quản trị CSDL nằm trong 1 file `.jar`, chạy ngay trong server. Đổi được vì mọi câu SQL đều đi qua `Database`; cổng cộng thêm 10000 và chỉ nghe `127.0.0.1` nên không lẫn với server chính | [Config.TEST](mailserver/src/mailserver/Config.java#L21), [CsdlTest](mailserver/src/mailserver/CsdlTest.java#L11), [Database.ketNoi](mailserver/src/mailserver/Database.java#L92) |
 
 ## 5. Đi theo 1 thao tác từ đầu tới cuối
 
@@ -127,12 +130,12 @@ Chữ đậm = chức năng mới thêm, chưa có trong báo cáo.
 2. [SmtpClient.guiThu](mailclient/src/mailclient/net/SmtpClient.java#L19): mở TCP tới cổng 2525 (khác mạng thì qua [Internet.noi](mailclient/src/mailclient/net/Internet.java#L28)), gửi `EHLO`, `AUTH PLAIN`, `MAIL FROM`, `RCPT TO`, `DATA`; nội dung do [MimeBuilder.build](mailclient/src/mailclient/net/MimeBuilder.java#L19) dựng
 3. Server: [TcpServer.run](mailserver/src/mailserver/TcpServer.java#L37) nhận kết nối → [Session.run](mailserver/src/mailserver/Session.java#L50) đọc từng lệnh → [SmtpSession.xuLy](mailserver/src/mailserver/smtp/SmtpSession.java#L41) chọn hàm
 4. [SmtpSession.data](mailserver/src/mailserver/smtp/SmtpSession.java#L114) → [SmtpSession.nhanThu](mailserver/src/mailserver/smtp/SmtpSession.java#L150) đọc tới dòng `.` → [Mime.phanTich](mailserver/src/mailserver/Mime.java#L27) tách chữ và tệp
-5. [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L57): lưu vào SQL Server trong 1 giao dịch (mỗi người nhận 1 bản + 1 bản "Đã gửi")
+5. [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L68): lưu vào SQL Server trong 1 giao dịch (mỗi người nhận 1 bản + 1 bản "Đã gửi")
 6. [ChatHub.baoThuMoi](mailserver/src/mailserver/chat/ChatHub.java#L47): đẩy `NEWMAIL` cho người nhận đang online → client họ gọi [MailController.taiLai](mailclient/src/mailclient/ui/MailController.java#L36)
 
 **Tải hộp thư**
 1. [Pop3Client.taiThu](mailclient/src/mailclient/net/Pop3Client.java#L50): `USER`, `PASS`, `LIST`, `UIDL`, `XSTATE`, rồi `RETR` những thư chưa có, cuối cùng `QUIT`
-2. Server: [Pop3Session.pass](mailserver/src/mailserver/pop3/Pop3Session.java#L86) khóa hộp thư và chụp danh sách bằng [MailStore.list](mailserver/src/mailserver/MailStore.java#L99); `RETR` trả về [Mail.render](mailserver/src/mailserver/MailStore.java#L29)
+2. Server: [Pop3Session.pass](mailserver/src/mailserver/pop3/Pop3Session.java#L86) khóa hộp thư và chụp danh sách bằng [MailStore.list](mailserver/src/mailserver/MailStore.java#L107); `RETR` trả về [Mail.render](mailserver/src/mailserver/MailStore.java#L29)
 3. Client: [Mail.parse](mailclient/src/mailclient/model/Mail.java#L34) tách header, nội dung → [MailPanel.hienThu](mailclient/src/mailclient/ui/MailPanel.java#L108) → [MailPanel.veLai](mailclient/src/mailclient/ui/MailPanel.java#L123) lọc theo thư mục → [MailRow](mailclient/src/mailclient/ui/MailRow.java#L9) vẽ từng dòng
 
 **Nhắn 1 tin**
@@ -158,9 +161,9 @@ Các đoạn dưới đây đã được chạy thử, chép vào là chạy.
 
 | Yêu cầu | Sửa |
 |---|---|
-| Đổi cổng | Không cần sửa code: thêm `"vmArgs": "-Dsmtp.port=25"` vào cả **1. MailServer** và **2. MailClient** trong `.vscode/launch.json`. Hoặc sửa số trong [Config (server)](mailserver/src/mailserver/Config.java#L19) **và** [Config (client)](mailclient/src/mailclient/Config.java#L9) |
-| Đổi số client tối đa | [SO_CLIENT_TOI_DA](mailserver/src/mailserver/Config.java#L35). Để thử: đặt bằng 1, mở 2 cửa sổ `telnet 127.0.0.1 1100`, cửa sổ thứ hai bị từ chối |
-| Đổi giới hạn tệp đính kèm | [TEP_TOI_DA](mailserver/src/mailserver/Config.java#L37) (server) **và** [TEP_THU_TOI_DA](mailclient/src/mailclient/Config.java#L22) (client); `DU_LIEU_TOI_DA` phải lớn hơn khoảng 1,4 lần vì base64 làm tệp phình ra |
+| Đổi cổng | Không cần sửa code: thêm `"vmArgs": "-Dsmtp.port=25"` vào cả **1. MailServer** và **2. MailClient** trong `.vscode/launch.json`. Hoặc sửa số trong [Config (server)](mailserver/src/mailserver/Config.java#L26) **và** [Config (client)](mailclient/src/mailclient/Config.java#L15) |
+| Đổi số client tối đa | [SO_CLIENT_TOI_DA](mailserver/src/mailserver/Config.java#L42). Để thử: đặt bằng 1, mở 2 cửa sổ `telnet 127.0.0.1 1100`, cửa sổ thứ hai bị từ chối |
+| Đổi giới hạn tệp đính kèm | [TEP_TOI_DA](mailserver/src/mailserver/Config.java#L44) (server) **và** [TEP_THU_TOI_DA](mailclient/src/mailclient/Config.java#L28) (client); `DU_LIEU_TOI_DA` phải lớn hơn khoảng 1,4 lần vì base64 làm tệp phình ra |
 | Đổi mật khẩu cấp lại `Admin123` | [MAT_KHAU_CAP_LAI](mailserver/src/mailserver/UserStore.java#L15) |
 | Đổi màu, cỡ chữ | Các hằng số đầu file [Theme](mailclient/src/mailclient/ui/Theme.java#L27) |
 | Đổi thời gian quét thư hẹn giờ | Số `5000` (mili giây) trong [DelayedSender.run](mailserver/src/mailserver/smtp/DelayedSender.java#L12) |
@@ -199,7 +202,7 @@ nut(Icons.CLOCK, "Chèn giờ hiện tại", () -> chen(java.time.LocalTime.now(
 menu.muc("Xem dung lượng", () -> khung.thongBao("Thư này nặng " + Mail.coChu(m.kichThuoc)));
 ```
 
-**Thêm 1 cột vào bảng `mails`**: thêm vào [Database.init](mailserver/src/mailserver/Database.java#L145) (cạnh các dòng `themCot` có sẵn), rồi ghi cột đó trong [MailStore.luu](mailserver/src/mailserver/MailStore.java#L83) và đọc trong [MailStore.docThu](mailserver/src/mailserver/MailStore.java#L110)
+**Thêm 1 cột vào bảng `mails`**: thêm vào [Database.init](mailserver/src/mailserver/Database.java#L148) (cạnh các dòng `themCot` có sẵn), rồi ghi cột đó trong [MailStore.luu](mailserver/src/mailserver/MailStore.java#L94) và đọc trong [MailStore.docThu](mailserver/src/mailserver/MailStore.java#L118)
 ```java
 themCot("mails", "uu_tien", "INT NOT NULL DEFAULT 0");
 ```

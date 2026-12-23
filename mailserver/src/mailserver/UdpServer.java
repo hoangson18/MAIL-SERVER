@@ -18,7 +18,7 @@ public class UdpServer implements Runnable {
 
     @Override
     public void run() {
-        try (DatagramSocket socket = new DatagramSocket(Config.CONG_UDP)) {
+        try (DatagramSocket socket = new DatagramSocket(Config.noiNghe(Config.CONG_UDP))) {
             System.out.println("[UDP] Dang lang nghe tai port " + Config.CONG_UDP);
             String loiDap = "QSMAIL! " + InetAddress.getLocalHost().getHostName();
             byte[] dem = new byte[2048];

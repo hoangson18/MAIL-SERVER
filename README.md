@@ -21,7 +21,7 @@ mailclient/   Client: giao diện Swing (Đăng nhập → Thư | Chat | Nhóm)
 
 ## 1. Chạy
 
-Chạy hẳn trong VS Code, không phải bấm file nào khác. Cần tiện ích **Extension Pack for Java** và **JDK 17 trở lên**. Riêng máy làm server cần thêm **SQL Server Express** (xem mục 2, chỉ làm 1 lần).
+Chạy hẳn trong VS Code, không phải bấm file nào khác. Cần tiện ích **Extension Pack for Java** và **JDK 17 trở lên**. Riêng máy làm server chính cần thêm **SQL Server Express** (xem mục 2, chỉ làm 1 lần). Máy chỉ để test thì không cần, xem mục 1.1.
 
 1. **File → Open Folder**, chọn đúng thư mục `mail-project`. VS Code hỏi có tin tác giả của thư mục không thì chọn **Yes**. Lần đầu phải nạp dự án nên hơi lâu.
 
@@ -33,6 +33,8 @@ Chạy hẳn trong VS Code, không phải bấm file nào khác. Cần tiện í
    | **1. MailServer** | chạy server; chờ dòng `=== Mail Server dang chay ===` ở tab TERMINAL |
    | **2. MailClient** | mở một cửa sổ client; bấm ▷ lần nữa thì có thêm một cửa sổ |
    | **3. Mở 5 MailClient** | mở 5 cửa sổ cùng lúc để thử nhiều người trên một máy |
+   | **4. Tự test trên 1 máy** | chạy server test rồi tự mở 3 client, không cần SQL Server (mục 1.1) |
+   | **5. Thêm 1 client test** | mở thêm một cửa sổ nối vào server test ở mục 4 |
 
    Cũng có thể mở file `MailServer.java` hoặc `MailClient.java` rồi bấm ▷ (*Run Java*) ở góc trên bên phải.
 3. Ở màn hình đăng nhập: cùng máy thì để `127.0.0.1`; khác máy thì xem mục 3.
@@ -49,9 +51,38 @@ Lần chạy đầu, server tự tạo CSDL, các bảng, chứng chỉ TLS (`ma
 "vmArgs": "-Dsmtp.port=25 -Dpop3.port=110"
 ```
 
+### 1.1 Tự test đủ chức năng trên một máy
+
+Dùng cho máy không có SQL Server, hoặc khi muốn thử thoải mái mà không đụng tới dữ liệu thật. Máy server chính không cần bật, cũng không cần Internet.
+
+1. `Ctrl+Shift+D`, chọn **4. Tự test trên 1 máy**, bấm ▷. Server test chạy xong thì 3 cửa sổ client tự mở, tiêu đề có chữ **TEST**.
+2. Tài khoản `an`, `binh`, `cuong` (mật khẩu `1234`) đã điền sẵn mỗi cửa sổ một người, chỉ việc bấm **Đăng nhập**.
+3. Cần thêm người, hoặc lỡ đóng một cửa sổ: chạy **5. Thêm 1 client test**, gõ tên rồi bấm **Đăng nhập** hoặc **Tạo tài khoản**.
+4. Test xong: đóng các cửa sổ client, bấm nút vuông đỏ trên thanh công cụ (`Shift+F5`) để tắt server test.
+
+| Muốn thử | Làm |
+|---|---|
+| Thư | `an` gửi cho `binh`, Cc `cuong`, kèm tệp; rồi trả lời, chuyển tiếp, lưu nháp, gắn sao, tạm ẩn, hẹn giờ gửi, thùng rác |
+| Chat, nhóm | nhắn riêng, nhắn chung, gửi tệp, tạo nhóm 3 người |
+| Tin nhắn cho người đang offline | đóng cửa sổ của `binh`, `an` nhắn cho `binh`, rồi mở lại `binh` bằng mục 5 |
+| Gọi thoại | hai cửa sổ dùng chung một micro và loa nên dễ bị hú: đeo tai nghe hoặc bấm **Tắt mic** ở một bên |
+| Tạo tài khoản, quên và đổi mật khẩu, TLS, **Tìm máy chủ** | ở màn hình đăng nhập (đổi mật khẩu: bấm vào ảnh đại diện) |
+
+Phần duy nhất không thử được theo cách này là đường đi qua Internet (mục 3.1). Muốn thử phần đó thì nối vào server chính: chạy **2. MailClient** và gõ tên miền của nó.
+
+Chế độ test khác bản chính ở 3 chỗ, nhờ vậy hai bên không lẫn vào nhau và chạy cùng lúc trên một máy cũng được:
+
+| | Bản chính | Chế độ test (`-Dtest`) |
+|---|---|---|
+| Dữ liệu | SQL Server, CSDL `MailDB` | [H2](https://h2database.com), thư viện mã nguồn mở chỉ gồm một file `.jar`, chạy ngay trong server; dữ liệu ở `mailserver/dulieu-test`, xóa thư mục này là làm lại từ đầu |
+| Cổng | 2525, 1100, 5000, 5001, 5002 | cộng thêm 10000: 12525, 11100, 15000, 15001, 15002 |
+| Ai nối vào được | mọi máy trong mạng, và Internet nếu bật | chỉ chính máy đó (`127.0.0.1`) |
+
 ---
 
 ## 2. Cài đặt SQL Server
+
+Chỉ làm trên máy chạy server chính. Máy chỉ để test thì dùng mục 1.1, bỏ qua phần này.
 
 **Cách nhanh:** đăng nhập Windows bằng tài khoản đã cài SQL Server, bấm đúp `mailserver/cai-dat-csdl.bat`. Script tạo CSDL `MailDB` và tài khoản SQL `mailapp` (mật khẩu ngẫu nhiên, chỉ có quyền trong `MailDB`), rồi ghi vào `mailserver/cauhinh.properties`.
 
@@ -73,8 +104,9 @@ SQL Server phải bật *Mixed Mode* (cho đăng nhập bằng tài khoản SQL)
 |---|---|
 | `Login failed for user 'sa'` | Sai mật khẩu hoặc tài khoản `sa` đang bị khóa. Chạy `cai-dat-csdl.bat` |
 | `The TCP/IP connection to the host ... has failed` | SQL Server chưa chạy, hoặc chưa bật TCP/IP trong *SQL Server Configuration Manager* |
-| `Khong thay driver JDBC` | Thiếu file `mailserver/lib/mssql-jdbc-12.8.1.jre11.jar` |
+| `Khong thay driver JDBC` | Thiếu file `mailserver/lib/mssql-jdbc-12.8.1.jre11.jar` (server test thì cần `h2-2.4.240.jar`) |
 | `Address already in use` | Server đang chạy ở cửa sổ khác, hoặc cổng bị chương trình khác chiếm |
+| `Database may be already in use` | Server test (mục 1.1) đang chạy sẵn rồi: mở thêm client bằng **5. Thêm 1 client test**, hoặc tắt server test cũ trước |
 
 ---
 
@@ -240,6 +272,8 @@ users ──< chat_messages (receiver_id NULL = gửi mọi người, delivered 
 chat_groups ──< group_members (last_msg_id = tin cuối đã nhận) >── users
 chat_groups ──< group_messages
 ```
+
+Server test (mục 1.1) có đúng các bảng này nhưng nằm trong CSDL H2 riêng.
 
 Mật khẩu không lưu thô: lưu PBKDF2-HMAC-SHA256 kèm salt riêng cho từng tài khoản. Xem dữ liệu bằng SSMS hoặc `sqlcmd`:
 

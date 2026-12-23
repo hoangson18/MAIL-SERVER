@@ -50,6 +50,17 @@ public final class MailStore {
     /** Doan SQL dung chung: chi dong toi thu cua dung nguoi dung nay (dau ? = ten dang nhap). */
     private static final String CUA_USER = " FROM mails m JOIN mailboxes mb ON mb.id = m.mailbox_id "
             + "JOIN users u ON u.id = mb.user_id AND u.username = ? ";
+    /** Nhu tren nhung cho UPDATE, DELETE: thu so ? phai nam trong 1 thu muc cua nguoi dung ?. */
+    private static final String THU_CUA = " WHERE id = ? AND mailbox_id IN "
+            + "(SELECT mb.id FROM mailboxes mb JOIN users u ON u.id = mb.user_id WHERE u.username = ?)";
+
+    /** id thu muc (INBOX, SENT, TRASH...) cua 1 nguoi. */
+    private static long idHop(String user, String hop) {
+        Long id = Database.motDong("SELECT mb.id FROM mailboxes mb JOIN users u ON u.id = mb.user_id "
+                + "WHERE u.username = ? AND mb.name = ?", rs -> rs.getLong(1), user, hop);
+        if (id == null) throw new DbException("Khong co hop thu " + hop + " cua " + user, null);
+        return id;
+    }
 
     // ============================== gui / luu ==============================
 
@@ -70,7 +81,7 @@ public final class MailStore {
     /** Luu thu nhap; idCu > 0 thi thay cho ban nhap cu. Tra ve id moi. */
     public static long luuNhap(String user, long idCu, Mail m) {
         return Database.giaoDich(() -> {
-            Database.capNhat("DELETE m" + CUA_USER + "WHERE m.id = ? AND mb.name = 'DRAFTS'", user, idCu);
+            Database.capNhat("DELETE FROM mails WHERE id = ? AND mailbox_id = ?", idCu, idHop(user, "DRAFTS"));
             return luu(user, "DRAFTS", m, true);
         });
     }
@@ -81,11 +92,8 @@ public final class MailStore {
     }
 
     private static long luu(String user, String hopThu, Mail m, boolean giuBcc) {
-        Long hopId = Database.motDong("SELECT mb.id FROM mailboxes mb JOIN users u ON u.id = mb.user_id "
-                + "WHERE u.username = ? AND mb.name = ?", rs -> rs.getLong(1), user, hopThu);
-        if (hopId == null) throw new DbException("Khong co hop thu " + hopThu + " cua " + user, null);
         long id = Database.them("INSERT INTO mails(mailbox_id, sender, recipient, cc, bcc, subject, body, send_at) "
-                        + "VALUES (?,?,?,?,?,?,?,?)", hopId, m.nguoiGui, m.nguoiNhan, m.cc, giuBcc ? m.bcc : "",
+                        + "VALUES (?,?,?,?,?,?,?,?)", idHop(user, hopThu), m.nguoiGui, m.nguoiNhan, m.cc, giuBcc ? m.bcc : "",
                 m.tieuDe, m.noiDung, hopThu.equals("SCHEDULED") ? m.guiLuc : null);
         for (Tep t : m.tep)
             Database.capNhat("INSERT INTO attachments(mail_id, file_name, content_type, byte_size, file_data) VALUES (?,?,?,?,?)",
@@ -139,12 +147,12 @@ public final class MailStore {
 
     /** [FR16] */
     public static boolean ganSao(String user, long id, boolean coSao) {
-        return Database.capNhat("UPDATE m SET m.starred = ?" + CUA_USER + "WHERE m.id = ?", coSao, user, id) > 0;
+        return Database.capNhat("UPDATE mails SET starred = ?" + THU_CUA, coSao, id, user) > 0;
     }
 
     /** [FR16] luc = 0 la bo tam an. */
     public static boolean tamAn(String user, long id, long luc) {
-        return Database.capNhat("UPDATE m SET m.snooze_until = NULLIF(?, 0)" + CUA_USER + "WHERE m.id = ?", luc, user, id) > 0;
+        return Database.capNhat("UPDATE mails SET snooze_until = ?" + THU_CUA, luc == 0 ? null : luc, id, user) > 0;
     }
 
     /**
@@ -152,27 +160,33 @@ public final class MailStore {
      * DRAFTS chi dung cho thu hen gio: huy hen thi thu tro ve ban nhap.
      */
     public static boolean chuyen(String user, long id, String dich) {
-        return Database.capNhat("UPDATE m SET m.mailbox_id = dich.id, m.snooze_until = NULL, m.send_at = NULL, m.orig_mailbox = "
-                + "CASE WHEN dich.name <> 'TRASH' THEN NULL WHEN mb.name = 'SCHEDULED' THEN 'DRAFTS' ELSE mb.name END" + CUA_USER
-                + "JOIN mailboxes dich ON dich.user_id = u.id AND dich.name = ? WHERE m.id = ? AND mb.name <> dich.name "
-                + "AND (dich.name <> 'DRAFTS' OR mb.name = 'SCHEDULED')", user, dich, id) > 0;
+        return Database.giaoDich(() -> {
+            String cu = Database.motDong("SELECT mb.name" + CUA_USER + "WHERE m.id = ?", rs -> rs.getString(1), user, id);
+            if (cu == null || cu.equals(dich) || dich.equals("DRAFTS") && !cu.equals("SCHEDULED")) return false;
+            String nhoLai = !dich.equals("TRASH") ? null : cu.equals("SCHEDULED") ? "DRAFTS" : cu;
+            return Database.capNhat("UPDATE mails SET mailbox_id = ?, orig_mailbox = ?, snooze_until = NULL, send_at = NULL "
+                    + "WHERE id = ? AND mailbox_id = ?", idHop(user, dich), nhoLai, id, idHop(user, cu)) > 0;
+        });
     }
 
     /** [FR16] Khoi phuc tu thung rac ve thu muc cu (khong ro thi ve INBOX). */
     public static boolean khoiPhuc(String user, long id) {
-        return Database.capNhat("UPDATE m SET m.mailbox_id = dich.id, m.orig_mailbox = NULL" + CUA_USER
-                + "JOIN mailboxes dich ON dich.user_id = u.id AND dich.name = ISNULL(m.orig_mailbox, 'INBOX') "
-                + "WHERE m.id = ? AND mb.name = 'TRASH'", user, id) > 0;
+        return Database.giaoDich(() -> {
+            String cu = Database.motDong("SELECT ISNULL(m.orig_mailbox, 'INBOX')" + CUA_USER + "WHERE m.id = ? AND mb.name = 'TRASH'",
+                    rs -> rs.getString(1), user, id);
+            return cu != null && Database.capNhat("UPDATE mails SET mailbox_id = ?, orig_mailbox = NULL WHERE id = ?",
+                    idHop(user, cu), id) > 0;
+        });
     }
 
     /** [FR16] Xoa vinh vien moi thu trong thung rac, tra ve so thu da xoa. */
     public static int donThungRac(String user) {
-        return Database.capNhat("DELETE m" + CUA_USER + "WHERE mb.name = 'TRASH'", user);
+        return Database.capNhat("DELETE FROM mails WHERE mailbox_id = ?", idHop(user, "TRASH"));
     }
 
     /** [FR07] Xoa vinh vien 1 thu (tep dinh kem tu xoa theo nho ON DELETE CASCADE). */
     public static void delete(String user, long id) {
-        Database.capNhat("DELETE m" + CUA_USER + "WHERE m.id = ?", user, id);
+        Database.capNhat("DELETE FROM mails" + THU_CUA, id, user);
     }
 
     // ============================== [FR20] thu hen gio ==============================
@@ -190,10 +204,9 @@ public final class MailStore {
     /** Giao thu hen gio: ban goc chuyen SCHEDULED -> SENT, moi nguoi nhan 1 ban. false neu nguoi dung vua huy hen. */
     public static boolean giaoThuHen(Mail m, Collection<String> nguoiNhan) {
         return Database.giaoDich(() -> {
-            int soDong = Database.capNhat("UPDATE m SET m.mailbox_id = dich.id, m.send_at = NULL, "
-                    + "m.sent_at = FORMAT(GETDATE(),'yyyy-MM-dd HH:mm:ss') FROM mails m JOIN mailboxes mb ON mb.id = m.mailbox_id "
-                    + "JOIN mailboxes dich ON dich.user_id = mb.user_id AND dich.name = 'SENT' "
-                    + "WHERE m.id = ? AND mb.name = 'SCHEDULED'", m.id);
+            String chu = UserStore.chuanHoa(m.nguoiGui);
+            int soDong = Database.capNhat("UPDATE mails SET mailbox_id = ?, send_at = NULL, sent_at = FORMAT(GETDATE(),'yyyy-MM-dd HH:mm:ss') "
+                    + "WHERE id = ? AND mailbox_id = ?", idHop(chu, "SENT"), m.id, idHop(chu, "SCHEDULED"));
             if (soDong == 0) return false;
             for (String ten : nguoiNhan) deliver(ten, m);
             return true;

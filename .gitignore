@@ -6,3 +6,6 @@ CHO_MAY_KIA.zip
 # Rieng cua tung may, khong dua len git (co mat khau / khoa bi mat)
 mailserver/cauhinh.properties
 mailserver/qsmail.p12
+
+# CSDL cua che do tu test (README muc 1.1)
+mailserver/dulieu-test/

@@ -64,8 +64,8 @@ public final class GroupStore {
             long uid = UserStore.idOf(user);
             List<TinNhom> ds = Database.truyVan("SELECT TOP 100 " + COT_TIN + "JOIN group_members gm ON gm.group_id = m.group_id "
                     + "AND m.id > gm.last_msg_id WHERE gm.user_id = ? ORDER BY m.id DESC", CACH_DOC, uid);
-            Database.capNhat("UPDATE gm SET last_msg_id = ISNULL((SELECT MAX(id) FROM group_messages WHERE group_id = gm.group_id), 0) "
-                    + "FROM group_members gm WHERE gm.user_id = ?", uid);
+            Database.capNhat("UPDATE group_members SET last_msg_id = ISNULL((SELECT MAX(m.id) FROM group_messages m "
+                    + "WHERE m.group_id = group_members.group_id), 0) WHERE user_id = ?", uid);
             Collections.reverse(ds);
             return ds;
         });

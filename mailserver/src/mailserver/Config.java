@@ -1,6 +1,7 @@
 package mailserver;
 
 import java.io.IOException;
+import java.net.*;
 import java.nio.file.*;
 import java.util.*;
 
@@ -13,14 +14,20 @@ import java.util.*;
 public final class Config {
     private Config() {}
 
-    private static final Map<String, String> TEP_CAU_HINH = docTep("cauhinh.properties");
+    /**
+     * Che do tu test tren 1 may (tham so -Dtest): CSDL rieng (xem CsdlTest), cong rieng, chi nghe trong may nay va
+     * khong doc cauhinh.properties. Nho vay test thoai mai ma khong dung toi server va CSDL that.
+     */
+    public static final boolean TEST = System.getProperty("test") != null;
 
-    // ---- cong mang ----
-    public static final int CONG_SMTP = Integer.parseInt(lay("smtp.port", "2525"));
-    public static final int CONG_POP3 = Integer.parseInt(lay("pop3.port", "1100"));
-    public static final int CONG_CHAT = Integer.parseInt(lay("chat.port", "5000"));
-    public static final int CONG_UDP  = Integer.parseInt(lay("udp.port", "5001"));
-    public static final int CONG_INTERNET = Integer.parseInt(lay("internet.port", "5002"));      // xem CongInternet
+    private static final Map<String, String> TEP_CAU_HINH = TEST ? Map.of() : docTep("cauhinh.properties");
+
+    // ---- cong mang (che do test: cong them 10000, vd 12525) ----
+    public static final int CONG_SMTP = cong("smtp.port", 2525);
+    public static final int CONG_POP3 = cong("pop3.port", 1100);
+    public static final int CONG_CHAT = cong("chat.port", 5000);
+    public static final int CONG_UDP  = cong("udp.port", 5001);
+    public static final int CONG_INTERNET = cong("internet.port", 5002);                         // xem CongInternet
     public static final String TEN_MIEN_INTERNET = lay("internet.tenmien", "");                  // do mo-internet.bat ghi
 
     // ---- SQL Server (de trong db.user = dang nhap bang tai khoan Windows) ----
@@ -40,6 +47,15 @@ public final class Config {
 
     private static String lay(String khoa, String macDinh) {
         return System.getProperty(khoa, TEP_CAU_HINH.getOrDefault(khoa, macDinh));
+    }
+
+    private static int cong(String khoa, int macDinh) {
+        return Integer.parseInt(lay(khoa, String.valueOf(TEST ? macDinh + 10_000 : macDinh)));
+    }
+
+    /** Dia chi server nghe: 0.0.0.0 = nhan ket noi tu moi may trong mang. Che do test chi nhan tu chinh may nay. */
+    public static InetSocketAddress noiNghe(int cong) {
+        return TEST ? new InetSocketAddress(InetAddress.getLoopbackAddress(), cong) : new InetSocketAddress(cong);
     }
 
     /** Doi ten file thanh duong dan: tim o thu muc dang chay, neu khong co thi tim trong mailserver/ (khi chay tu VS Code). */
