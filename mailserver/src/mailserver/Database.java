@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.*;
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.function.Supplier;
 
 /**
@@ -12,6 +13,7 @@ import java.util.function.Supplier;
  *   capNhat  : INSERT / UPDATE / DELETE   them    : INSERT va lay id vua sinh
  *   giaoDich : gom nhieu cau thanh 1 giao dich (loi thi rollback het)
  * Tham so luon truyen qua dau ? cua PreparedStatement -> chan SQL injection.
+ * Ket noi dung xong duoc cat lai cho cau SQL sau (connection pool), xem voiKetNoi.
  * Che do test (Config.TEST) cung chay cac cau SQL nay, nhung tren CSDL rieng khong can SQL Server, xem CsdlTest.
  */
 public final class Database {
@@ -20,9 +22,12 @@ public final class Database {
     /** Cach doi 1 dong ket qua thanh doi tuong Java. */
     public interface DocDong<T> { T doc(ResultSet rs) throws SQLException; }
     private interface ChayLenh<T> { T chay(PreparedStatement ps) throws SQLException; }
+    private interface DungKetNoi<T> { T chay(Connection kn) throws SQLException; }
 
     /** Ket noi cua giao dich dang mo tren thread hien tai (null = khong o trong giao dich). */
     private static final ThreadLocal<Connection> GIAO_DICH = new ThreadLocal<>();
+    /** Ket noi dang ranh, giu toi da 20 cai de dung lai: moi lan dang nhap SQL Server ton khoang 0,3 giay. */
+    private static final Queue<Connection> RANH = new ArrayBlockingQueue<>(20);
     private static final String MAY_CHU = timCong(Config.DB_MAY);
     private static Driver driver;
 
@@ -57,12 +62,13 @@ public final class Database {
     /** Moi cau SQL chay ben trong `viec` dung chung 1 ket noi: xong thi commit, co loi thi rollback toan bo. */
     public static <T> T giaoDich(Supplier<T> viec) {
         if (GIAO_DICH.get() != null) return viec.get();          // da o trong giao dich ngoai
-        try (Connection kn = ketNoi(Config.DB_TEN)) {
+        return voiKetNoi(kn -> {
             kn.setAutoCommit(false);
             GIAO_DICH.set(kn);
             try {
                 T kq = viec.get();
                 kn.commit();
+                kn.setAutoCommit(true);                          // tra ve nhu cu cho cau SQL sau dung lai
                 return kq;
             } catch (RuntimeException e) {
                 kn.rollback();
@@ -70,24 +76,47 @@ public final class Database {
             } finally {
                 GIAO_DICH.remove();
             }
-        } catch (SQLException e) {
-            throw new DbException(e.getMessage(), e);
-        }
+        });
     }
 
     private static <T> T chay(String sql, boolean layId, Object[] thamSo, ChayLenh<T> viec) {
-        Connection chung = GIAO_DICH.get();
-        try (Connection rieng = chung == null ? ketNoi(Config.DB_TEN) : null;
-             PreparedStatement ps = (chung == null ? rieng : chung).prepareStatement(Config.TEST ? CsdlTest.dich(sql) : sql,
-                     layId ? Statement.RETURN_GENERATED_KEYS : Statement.NO_GENERATED_KEYS)) {
-            for (int i = 0; i < thamSo.length; i++) ps.setObject(i + 1, thamSo[i]);
-            return viec.chay(ps);
-        } catch (SQLException e) {
-            throw new DbException(e.getMessage(), e);
-        }
+        return voiKetNoi(kn -> {
+            try (PreparedStatement ps = kn.prepareStatement(Config.TEST ? CsdlTest.dich(sql) : sql,
+                    layId ? Statement.RETURN_GENERATED_KEYS : Statement.NO_GENERATED_KEYS)) {
+                for (int i = 0; i < thamSo.length; i++) ps.setObject(i + 1, thamSo[i]);
+                return viec.chay(ps);
+            }
+        });
     }
 
     // ============================== ket noi ==============================
+
+    /** Chay `viec` tren 1 ket noi roi cat ket noi do vao RANH cho lan sau. Gap loi thi dong han, khong dung lai. */
+    private static <T> T voiKetNoi(DungKetNoi<T> viec) {
+        Connection chung = GIAO_DICH.get(), kn = null;
+        try {
+            if (chung != null) return viec.chay(chung);          // dang trong giao dich: dung ket noi cua no
+            kn = layKetNoi();
+            T kq = viec.chay(kn);
+            if (RANH.offer(kn)) kn = null;                       // da cat lai thi khong dong
+            return kq;
+        } catch (SQLException e) {
+            throw new DbException(e.getMessage(), e);
+        } finally {
+            if (kn != null) dong(kn);
+        }
+    }
+
+    /** Lay 1 ket noi dang ranh con dung duoc, khong co thi mo moi. */
+    private static Connection layKetNoi() throws SQLException {
+        for (Connection kn; (kn = RANH.poll()) != null; dong(kn))
+            if (kn.isValid(2)) return kn;                        // khong con dung duoc khi SQL Server khoi dong lai
+        return ketNoi(Config.DB_TEN);
+    }
+
+    private static void dong(Connection kn) {
+        try { kn.close(); } catch (SQLException e) { /* da hong san */ }
+    }
 
     private static Connection ketNoi(String csdl) throws SQLException {
         Properties dangNhap = new Properties();

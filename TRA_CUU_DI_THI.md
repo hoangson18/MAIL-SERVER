@@ -27,7 +27,7 @@ mailserver/src/mailserver/
   UdpServer      tìm máy chủ + chuyển tiếp tiếng nói
   CongInternet   cổng chung 5002 cho client ở mạng khác: đọc tên dịch vụ rồi giao cho SMTP, POP3, CHAT, VOICE
   Tls            chứng chỉ, bọc socket thành TLS
-  Database       5 hàm chạy SQL + tạo bảng
+  Database       5 hàm chạy SQL, dùng lại kết nối, tạo bảng
   CsdlTest       CSDL của chế độ tự test trên 1 máy (H2, không cần SQL Server)
   UserStore      tài khoản, băm mật khẩu           MailStore   thư, tệp đính kèm, thùng rác...
   Mime           tách thư nhận được thành chữ + tệp
@@ -102,8 +102,8 @@ Chữ đậm = chức năng mới thêm, chưa có trong báo cáo.
 | `DELE` xong sao thư vẫn còn? | Mới chỉ đánh dấu, `QUIT` đúng cách mới xóa thật; rớt mạng thì thư không mất | [Pop3Session.quit](mailserver/src/mailserver/pop3/Pop3Session.java#L184) |
 | 2 máy mở cùng 1 hộp thư? | Hộp thư bị khóa bằng tập `LOCKED`, máy sau nhận `[IN-USE]` và tự thử lại tối đa 10 giây | [Pop3Session.pass](mailserver/src/mailserver/pop3/Pop3Session.java#L86), [Pop3Client.dangNhap](mailclient/src/mailclient/net/Pop3Client.java#L20) |
 | Mật khẩu lưu thế nào? | PBKDF2-HMAC-SHA256, 10.000 vòng, salt riêng từng người; không lưu mật khẩu thô | [UserStore.bam](mailserver/src/mailserver/UserStore.java#L56) |
-| Chống SQL injection? | Tham số luôn đi qua dấu `?` của `PreparedStatement` | [Database.chay](mailserver/src/mailserver/Database.java#L78) |
-| Gửi cho 3 người mà lỗi giữa chừng? | Cả lượt gửi nằm trong 1 giao dịch, lỗi thì rollback hết | [Database.giaoDich](mailserver/src/mailserver/Database.java#L58), [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L68) |
+| Chống SQL injection? | Tham số luôn đi qua dấu `?` của `PreparedStatement` | [Database.chay](mailserver/src/mailserver/Database.java#L82) |
+| Gửi cho 3 người mà lỗi giữa chừng? | Cả lượt gửi nằm trong 1 giao dịch, lỗi thì rollback hết | [Database.giaoDich](mailserver/src/mailserver/Database.java#L63), [MailStore.guiThu](mailserver/src/mailserver/MailStore.java#L68) |
 | Chống mạo danh người gửi? | `MAIL FROM` phải trùng tài khoản đã `AUTH`, không thì mã 553 | [SmtpSession.mail](mailserver/src/mailserver/smtp/SmtpSession.java#L87) |
 | Bcc giấu thế nào? | Bcc chỉ nằm ở `RCPT TO`, không ghi vào header; bản lưu cho người nhận bỏ Bcc | [MimeBuilder.build](mailclient/src/mailclient/net/MimeBuilder.java#L19), [MailStore.deliver](mailserver/src/mailserver/MailStore.java#L76) |
 | Tệp đính kèm gửi thế nào? | MIME `multipart/mixed`, tệp đổi sang base64, mỗi dòng 76 ký tự | [MimeBuilder.build](mailclient/src/mailclient/net/MimeBuilder.java#L19), [Mime.phanTich](mailserver/src/mailserver/Mime.java#L27) |
@@ -120,8 +120,9 @@ Chữ đậm = chức năng mới thêm, chưa có trong báo cáo.
 | Qua đường hầm thì server có biết IP thật của client không? | Có. Socket chỉ thấy `127.0.0.1`, nhưng đường hầm chèn dòng `PROXY TCP4 <IP thật>` ở đầu | [Session.tuInternet](mailserver/src/mailserver/Session.java#L35) |
 | Client chạy trên Linux có phải viết lại không? | Không. Java chạy trên máy ảo JVM nên cùng 1 file `qsmail-client.jar` chạy trên cả Windows và Linux. Chỉ khác ở emoji: phông màu của Linux thì Java không vẽ được, app hiện tên hình thay vào | [Theme.thayEmoji](mailclient/src/mailclient/ui/Theme.java#L68), [Theme.veDuoc](mailclient/src/mailclient/ui/Theme.java#L62) |
 | Mở ra Internet có an toàn không? | Cổng 5002 chỉ nghe trong máy nên bắt buộc đi qua đường hầm có TLS; 10 giây không gửi đúng tên dịch vụ thì đóng; lệnh `FORGOT` từ Internet bị từ chối. Không dùng thì tắt server | [CongInternet.noiNghe](mailserver/src/mailserver/CongInternet.java#L25), [Pop3Session.truocDangNhap](mailserver/src/mailserver/pop3/Pop3Session.java#L66) |
-| Các bảng CSDL tạo ở đâu? | Tự tạo lúc khởi động, chạy lại nhiều lần vẫn an toàn | [Database.init](mailserver/src/mailserver/Database.java#L148) |
-| Chế độ tự test không cần SQL Server là sao? | Server chính luôn dùng SQL Server. Chạy với tham số `-Dtest` thì cùng code đó dùng H2, một hệ quản trị CSDL nằm trong 1 file `.jar`, chạy ngay trong server. Đổi được vì mọi câu SQL đều đi qua `Database`; cổng cộng thêm 10000 và chỉ nghe `127.0.0.1` nên không lẫn với server chính | [Config.TEST](mailserver/src/mailserver/Config.java#L21), [CsdlTest](mailserver/src/mailserver/CsdlTest.java#L11), [Database.ketNoi](mailserver/src/mailserver/Database.java#L92) |
+| Mỗi câu SQL có mở kết nối mới không? | Không. Chạy xong thì kết nối được cất vào hàng đợi `RANH` (giữ tối đa 20 cái) cho câu sau dùng lại, gọi là connection pool, vì đăng nhập SQL Server mỗi lần mất khoảng 0,3 giây. Kết nối gặp lỗi thì đóng hẳn; kết nối đã chết (SQL Server vừa khởi động lại) thì mở cái mới | [Database.voiKetNoi](mailserver/src/mailserver/Database.java#L95), [Database.layKetNoi](mailserver/src/mailserver/Database.java#L111) |
+| Các bảng CSDL tạo ở đâu? | Tự tạo lúc khởi động, chạy lại nhiều lần vẫn an toàn | [Database.init](mailserver/src/mailserver/Database.java#L177) |
+| Chế độ tự test không cần SQL Server là sao? | Server chính luôn dùng SQL Server. Chạy với tham số `-Dtest` thì cùng code đó dùng H2, một hệ quản trị CSDL nằm trong 1 file `.jar`, chạy ngay trong server. Đổi được vì mọi câu SQL đều đi qua `Database`; cổng cộng thêm 10000 và chỉ nghe `127.0.0.1` nên không lẫn với server chính | [Config.TEST](mailserver/src/mailserver/Config.java#L21), [CsdlTest](mailserver/src/mailserver/CsdlTest.java#L11), [Database.ketNoi](mailserver/src/mailserver/Database.java#L121) |
 
 ## 5. Đi theo 1 thao tác từ đầu tới cuối
 
@@ -202,7 +203,7 @@ nut(Icons.CLOCK, "Chèn giờ hiện tại", () -> chen(java.time.LocalTime.now(
 menu.muc("Xem dung lượng", () -> khung.thongBao("Thư này nặng " + Mail.coChu(m.kichThuoc)));
 ```
 
-**Thêm 1 cột vào bảng `mails`**: thêm vào [Database.init](mailserver/src/mailserver/Database.java#L148) (cạnh các dòng `themCot` có sẵn), rồi ghi cột đó trong [MailStore.luu](mailserver/src/mailserver/MailStore.java#L94) và đọc trong [MailStore.docThu](mailserver/src/mailserver/MailStore.java#L118)
+**Thêm 1 cột vào bảng `mails`**: thêm vào [Database.init](mailserver/src/mailserver/Database.java#L177) (cạnh các dòng `themCot` có sẵn), rồi ghi cột đó trong [MailStore.luu](mailserver/src/mailserver/MailStore.java#L94) và đọc trong [MailStore.docThu](mailserver/src/mailserver/MailStore.java#L118)
 ```java
 themCot("mails", "uu_tien", "INT NOT NULL DEFAULT 0");
 ```

@@ -275,6 +275,8 @@ chat_groups ──< group_messages
 
 Server test (mục 1.1) có đúng các bảng này nhưng nằm trong CSDL H2 riêng.
 
+Kết nối tới SQL Server dùng xong được cất lại cho câu SQL sau (connection pool tự viết, giữ tối đa 20 cái), vì mỗi lần đăng nhập SQL Server tốn thời gian hơn nhiều so với chạy câu SQL.
+
 Mật khẩu không lưu thô: lưu PBKDF2-HMAC-SHA256 kèm salt riêng cho từng tài khoản. Xem dữ liệu bằng SSMS hoặc `sqlcmd`:
 
 ```sql
