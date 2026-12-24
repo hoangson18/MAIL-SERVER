@@ -41,27 +41,27 @@ public final class DoDungChung {
 
         // ============================== mau ==============================
 
-        static final Color NEN      = new Color(0xF6F8FC);      // nen toan app
-        static final Color NEN_PHU  = new Color(0xF2F6FC);      // thu da doc, thanh tieu de cua so soan thu
-        static final Color NEN_CHON = new Color(0xD3E3FD);      // muc dang chon
-        static final Color CHU      = new Color(0x1F1F1F);
-        static final Color CHU_PHU  = new Color(0x5F6368);
-        static final Color XANH     = new Color(0x0B57D0);
-        static final Color XANH_DAM = new Color(0x001D35);      // chu tren nen dang chon
-        static final Color XANH_LA  = new Color(0x1E8E3E);
-        static final Color DO       = new Color(0xB3261E);
-        static final Color VANG     = new Color(0xF4B400);      // ngoi sao
-        static final Color XAM      = new Color(0x9AA0A6);
-        static final Color VIEN     = new Color(0xDADCE0);      // vien hop
-        static final Color KE       = new Color(0xEDEFF2);      // duong ke manh
-        static final Color RE_CHUOT = new Color(0, 0, 0, 18);   // lop phu khi re chuot
+        public static final Color NEN      = new Color(0xF6F8FC);      // nen toan app
+        public static final Color NEN_PHU  = new Color(0xF2F6FC);      // thu da doc, thanh tieu de cua so soan thu
+        public static final Color NEN_CHON = new Color(0xD3E3FD);      // muc dang chon
+        public static final Color CHU      = new Color(0x1F1F1F);
+        public static final Color CHU_PHU  = new Color(0x5F6368);
+        public static final Color XANH     = new Color(0x0B57D0);
+        public static final Color XANH_DAM = new Color(0x001D35);      // chu tren nen dang chon
+        public static final Color XANH_LA  = new Color(0x1E8E3E);
+        public static final Color DO       = new Color(0xB3261E);
+        public static final Color VANG     = new Color(0xF4B400);      // ngoi sao
+        public static final Color XAM      = new Color(0x9AA0A6);
+        public static final Color VIEN     = new Color(0xDADCE0);      // vien hop
+        public static final Color KE       = new Color(0xEDEFF2);      // duong ke manh
+        public static final Color RE_CHUOT = new Color(0, 0, 0, 18);   // lop phu khi re chuot
 
         private static final Color[] MAU_AVATAR = {
                 new Color(0x1A73E8), new Color(0xD93025), new Color(0x188038), new Color(0xE37400),
                 new Color(0xA142F4), new Color(0x129EAF), new Color(0xD01884), new Color(0x5F6368)};
 
         /** Moi ten luon ra dung 1 mau. */
-        static Color mauCua(String ten) { return MAU_AVATAR[Math.floorMod(ten.toLowerCase().hashCode(), MAU_AVATAR.length)]; }
+        public static Color mauCua(String ten) { return MAU_AVATAR[Math.floorMod(ten.toLowerCase().hashCode(), MAU_AVATAR.length)]; }
 
         // ============================== phong chu ==============================
 
@@ -74,20 +74,20 @@ public final class DoDungChung {
         }
 
         /** StyleContext tu ghep them phong chu du phong, nho vay emoji va ky tu la van hien duoc. */
-        static Font font(int kieu, int co) { return KHO_CHU.getFont(TEN_CHU, kieu, co); }
+        public static Font font(int kieu, int co) { return KHO_CHU.getFont(TEN_CHU, kieu, co); }
 
         private static final boolean LINUX = System.getProperty("os.name").startsWith("Linux");
         private static final Pattern KY_HIEU = Pattern.compile("\\p{So}");         // emoji va cac ky hieu hinh
         private static final Map<String, Boolean> VE_DUOC = new HashMap<>();
 
         /** Java tren Linux khong ve duoc phong emoji mau cua may, vd 👍 ra o trong: hinh nao khong co net nao la khong ve duoc. */
-        static boolean veDuoc(String hinh) {
+        public static boolean veDuoc(String hinh) {
             return !LINUX || VE_DUOC.computeIfAbsent(hinh, h -> !font(Font.PLAIN, 14)
                     .createGlyphVector(new FontRenderContext(null, true, true), h).getVisualBounds().isEmpty());
         }
 
         /** Thay emoji khong ve duoc bang ten cua no, vd 🔥 thanh :fire:, de nguoi doc khong thay tin nhan trong. */
-        static String thayEmoji(String s) {
+        public static String thayEmoji(String s) {
             return KY_HIEU.matcher(s).replaceAll(m -> veDuoc(m.group()) ? m.group()
                     : ":" + Character.getName(m.group().codePointAt(0)).toLowerCase() + ":");
         }
@@ -123,21 +123,21 @@ public final class DoDungChung {
         }
 
         /** Khung BorderLayout, vd: khung(le(4, 12, 4, 12), "West", a, "Center", b). */
-        static JPanel khung(Border vien, Object... viTriVaThanhPhan) {
+        public static JPanel khung(Border vien, Object... viTriVaThanhPhan) {
             JPanel p = khoi(new BorderLayout(), vien);
             for (int i = 0; i < viTriVaThanhPhan.length; i += 2) p.add((Component) viTriVaThanhPhan[i + 1], viTriVaThanhPhan[i]);
             return p;
         }
 
         /** Xep ngang; canLe = FlowLayout.LEFT / CENTER / RIGHT. */
-        static JPanel hang(int canLe, int khoangCach, Component... con) {
+        public static JPanel hang(int canLe, int khoangCach, Component... con) {
             JPanel p = khoi(new FlowLayout(canLe, khoangCach, 0), null);
             for (Component c : con) p.add(c);
             return p;
         }
 
         /** Xep doc tu tren xuong, canh trai. */
-        static JPanel cot(Border vien, Component... con) {
+        public static JPanel cot(Border vien, Component... con) {
             JPanel p = khoi(null, vien);
             p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
             for (Component c : con) {
@@ -148,23 +148,23 @@ public final class DoDungChung {
         }
 
         /** Dat 1 thanh phan vao chinh giua. */
-        static JPanel giua(Component con) {
+        public static JPanel giua(Component con) {
             JPanel p = khoi(new GridBagLayout(), null);
             p.add(con);
             return p;
         }
 
-        static Component cach(int cao) { return Box.createVerticalStrut(cao); }
-        static Border le(int tren, int trai, int duoi, int phai) { return BorderFactory.createEmptyBorder(tren, trai, duoi, phai); }
+        public static Component cach(int cao) { return Box.createVerticalStrut(cao); }
+        public static Border le(int tren, int trai, int duoi, int phai) { return BorderFactory.createEmptyBorder(tren, trai, duoi, phai); }
 
         /** Duong ke 1 px ben duoi + le ben trong. */
-        static Border keDuoi(Border trong) {
+        public static Border keDuoi(Border trong) {
             return BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, KE), trong);
         }
 
         // ============================== thanh phan nho ==============================
 
-        static JLabel nhan(String chu, int kieu, int co, Color mau) {
+        public static JLabel nhan(String chu, int kieu, int co, Color mau) {
             JLabel l = new JLabel(chu);
             l.setFont(font(kieu, co));
             l.setForeground(mau);
@@ -172,7 +172,7 @@ public final class DoDungChung {
         }
 
         /** Doan chu tu xuong dong, boi den de copy duoc nhung khong sua duoc. */
-        static JTextArea vanBan(String chu, int co, Color mau) {
+        public static JTextArea vanBan(String chu, int co, Color mau) {
             JTextArea t = new JTextArea(chu);
             t.setFont(font(Font.PLAIN, co));
             t.setForeground(mau);
@@ -185,7 +185,7 @@ public final class DoDungChung {
         }
 
         /** O tu ve co kich thuoc co dinh. */
-        static JComponent hinh(int rong, int cao, Consumer<Graphics2D> cachVe) {
+        public static JComponent hinh(int rong, int cao, Consumer<Graphics2D> cachVe) {
             JComponent c = new JComponent() {
                 @Override protected void paintComponent(Graphics g0) {
                     Graphics2D g = muot(g0);
@@ -199,7 +199,7 @@ public final class DoDungChung {
         }
 
         /** Goi `viec` moi khi noi dung o nhap thay doi. */
-        static void khiGo(JTextComponent o, Runnable viec) {
+        public static void khiGo(JTextComponent o, Runnable viec) {
             o.getDocument().addDocumentListener(new DocumentListener() {
                 @Override public void insertUpdate(DocumentEvent e) { viec.run(); }
                 @Override public void removeUpdate(DocumentEvent e) { viec.run(); }
@@ -208,7 +208,7 @@ public final class DoDungChung {
         }
 
         /** Vien bo goc cho o nhap, doi sang xanh khi dang go. */
-        static <T extends JTextComponent> T vienNhap(T o) {
+        public static <T extends JTextComponent> T vienNhap(T o) {
             o.setFont(font(Font.PLAIN, 15));
             o.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
             o.setBorder(new Border() {
@@ -230,7 +230,7 @@ public final class DoDungChung {
         }
 
         /** Vung cuon doc voi thanh cuon manh. */
-        static JScrollPane cuon(Component trong) {
+        public static JScrollPane cuon(Component trong) {
             JScrollPane sp = new JScrollPane(trong, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
             sp.setBorder(null);
             sp.setOpaque(false);
@@ -261,7 +261,7 @@ public final class DoDungChung {
         // ============================== ve ==============================
 
         /** Ban sao cua g voi net ve khu rang cua. Ve xong nho dispose(). */
-        static Graphics2D muot(Graphics g) {
+        public static Graphics2D muot(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -270,14 +270,14 @@ public final class DoDungChung {
         }
 
         /** Ve 1 dong chu tai x, can giua theo chieu doc trong khoang cao h. Tra ve be rong cua chu. */
-        static int chu(Graphics2D g, String s, int x, int h) {
+        public static int chu(Graphics2D g, String s, int x, int h) {
             FontMetrics fm = g.getFontMetrics();
             g.drawString(s, x, (h - fm.getHeight()) / 2 + fm.getAscent());
             return fm.stringWidth(s);
         }
 
         /** Cat bot cho vua be rong va them "…". */
-        static String vua(String s, FontMetrics fm, int rong) {
+        public static String vua(String s, FontMetrics fm, int rong) {
             if (rong <= 0) return "";
             if (s.length() > 300) s = s.substring(0, 300);            // khong do ca doan chu qua dai
             s = thayEmoji(s);
@@ -289,7 +289,7 @@ public final class DoDungChung {
         }
 
         /** Hinh tron (vuong bo goc neu la nhom) co chu cai dau cua ten. */
-        static void avatar(Graphics2D g, String ten, int x, int y, int d, boolean vuong) {
+        public static void avatar(Graphics2D g, String ten, int x, int y, int d, boolean vuong) {
             double bo = vuong ? d * 0.32 : d;
             g.setColor(mauCua(ten));
             g.fill(new RoundRectangle2D.Double(x, y, d, d, bo, bo));
@@ -301,7 +301,7 @@ public final class DoDungChung {
         }
 
         /** Hinh vien thuoc chua 1 con so; canh phai tai x, tam doc tai y. */
-        static void huyHieu(Graphics2D g, int so, int x, int y, Color nen) {
+        public static void huyHieu(Graphics2D g, int so, int x, int y, Color nen) {
             if (so <= 0) return;
             String s = so > 99 ? "99+" : String.valueOf(so);
             g.setFont(font(Font.BOLD, 11));
@@ -315,7 +315,7 @@ public final class DoDungChung {
         }
 
         /** Logo: phong bi vien do co chu M. */
-        static void logo(Graphics2D g, double x, double y, double w) {
+        public static void logo(Graphics2D g, double x, double y, double w) {
             double h = w * 0.72, net = Math.max(2, w * 0.1);
             g.setStroke(new BasicStroke((float) net, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.setColor(Color.WHITE);
@@ -330,7 +330,7 @@ public final class DoDungChung {
         }
 
         /** Logo thanh anh de lam bieu tuong cua so. */
-        static Image bieuTuong(int co) {
+        public static Image bieuTuong(int co) {
             BufferedImage anh = new BufferedImage(co, co, BufferedImage.TYPE_INT_ARGB);
             Graphics2D g = muot(anh.getGraphics());
             logo(g, co * 0.08, co * 0.2, co * 0.84);
@@ -412,7 +412,7 @@ public final class DoDungChung {
         }
 
         /** Ve tai (x, y) voi canh `co` px. */
-        void ve(Graphics2D g0, double x, double y, double co, Color mau) {
+        public void ve(Graphics2D g0, double x, double y, double co, Color mau) {
             Graphics2D g = (Graphics2D) g0.create();
             g.translate(x, y);
             g.scale(co / 24, co / 24);
@@ -429,8 +429,8 @@ public final class DoDungChung {
     // ====================================================================================================
 
     /** Khung sau dang nhap: thanh tren (menu, logo, tim kiem, tai khoan) + cot trai (Thu / Chat / Nhom) + noi dung. */
-    static class DashboardPanel extends JPanel {
-        enum Muc {
+    public static class DashboardPanel extends JPanel {
+        public enum Muc {
             THU("Thư", Icons.MAIL, "Tìm trong thư"),
             CHAT("Chat", Icons.CHAT, "Tìm người để trò chuyện"),
             NHOM("Nhóm", Icons.GROUP, "Tìm nhóm");
@@ -496,7 +496,7 @@ public final class DoDungChung {
             mo(Muc.THU);
         }
 
-        void mo(Muc muc) {
+        public void mo(Muc muc) {
             oTim.setText("");                                   // bo loc cua muc dang mo truoc khi chuyen sang muc khac
             dangMo = muc;
             nut.values().forEach(Component::repaint);
@@ -505,7 +505,7 @@ public final class DoDungChung {
             the.show(noiDung, muc == Muc.THU ? "thu" : "chat");
         }
 
-        void datSo(Muc muc, int so) {
+        public void datSo(Muc muc, int so) {
             nut.get(muc).so = so;
             nut.get(muc).repaint();
         }
@@ -557,7 +557,7 @@ public final class DoDungChung {
     }
 
     /** 1 dong trong thanh ben: thu muc thu (hinh + ten + so) hoac nguoi / nhom chat (avatar + ten + dong phu + so chua doc). */
-    static class NavItem extends PaintButton {
+    public static class NavItem extends PaintButton {
         private final Icons hinh;                 // null = dang nguoi / nhom
         private final String ten, dongPhu;
         private final Boolean online;             // null = khong phai 1 nguoi (nhom): avatar vuong, khong co cham trang thai
@@ -565,7 +565,7 @@ public final class DoDungChung {
         private boolean inDam, dangChon;
 
         /** Thu muc thu. */
-        NavItem(Icons hinh, String ten, Runnable khiBam) {
+        public NavItem(Icons hinh, String ten, Runnable khiBam) {
             super(10, 34, khiBam);
             this.hinh = hinh;
             this.ten = ten;
@@ -574,7 +574,7 @@ public final class DoDungChung {
         }
 
         /** Nguoi hoac nhom chat. */
-        NavItem(String ten, String dongPhu, Boolean online, Runnable khiBam) {
+        public NavItem(String ten, String dongPhu, Boolean online, Runnable khiBam) {
             super(10, 56, khiBam);
             hinh = null;
             this.ten = ten;
@@ -585,13 +585,13 @@ public final class DoDungChung {
         @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
 
         /** inDam: co so thi ten in dam (thu / tin chua doc). */
-        void datSo(int so, boolean inDam) {
+        public void datSo(int so, boolean inDam) {
             this.so = so;
             this.inDam = inDam && so > 0;
             repaint();
         }
 
-        void chon(boolean dangChon) { this.dangChon = dangChon; repaint(); }
+        public void chon(boolean dangChon) { this.dangChon = dangChon; repaint(); }
 
         @Override protected void ve(Graphics2D g, int w, int h) {
             if (dangChon || reChuot) {
@@ -638,10 +638,10 @@ public final class DoDungChung {
     // ====================================================================================================
 
     /** Thanh phan tu ve va bam duoc. Lop con chi viet ham ve(); bien reChuot cho biet chuot co dang o tren khong. */
-    abstract static class PaintButton extends JComponent {
+    public abstract static class PaintButton extends JComponent {
         protected boolean reChuot;
 
-        PaintButton(int rong, int cao, Runnable khiBam) {
+        public PaintButton(int rong, int cao, Runnable khiBam) {
             setPreferredSize(new Dimension(rong, cao));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setAlignmentX(LEFT_ALIGNMENT);
@@ -662,8 +662,8 @@ public final class DoDungChung {
     }
 
     /** Nut phang kieu Gmail, gom hinh va / hoac chu. */
-    static class FlatButton extends JButton {
-        enum Kieu {
+    public static class FlatButton extends JButton {
+        public enum Kieu {
             XANH,       // nen xanh, chu trang: nut chinh
             NHAT,       // nen xanh nhat: Soan thu, Tao nhom
             CHU,        // chi co chu xanh
@@ -677,7 +677,7 @@ public final class DoDungChung {
         private Icons hinh;
         private Color mauHinh = Theme.CHU_PHU;
 
-        FlatButton(String chu, Icons hinh, Kieu kieu, Runnable khiBam) { this(chu, hinh, kieu, 20, khiBam); }
+        public FlatButton(String chu, Icons hinh, Kieu kieu, Runnable khiBam) { this(chu, hinh, kieu, 20, khiBam); }
 
         private FlatButton(String chu, Icons hinh, Kieu kieu, int coHinh, Runnable khiBam) {
             super(chu);
@@ -694,16 +694,16 @@ public final class DoDungChung {
         }
 
         /** Nut chi co hinh; oVuong = canh cua nut, coHinh = canh cua hinh ben trong. */
-        static FlatButton hinh(Icons hinh, String goiY, int oVuong, int coHinh, Runnable khiBam) {
+        public static FlatButton hinh(Icons hinh, String goiY, int oVuong, int coHinh, Runnable khiBam) {
             FlatButton b = new FlatButton("", hinh, Kieu.HINH, coHinh, khiBam);
             b.setToolTipText(goiY);
             b.setPreferredSize(new Dimension(oVuong, oVuong));
             return b;
         }
 
-        static FlatButton hinh(Icons hinh, String goiY, Runnable khiBam) { return hinh(hinh, goiY, 40, 20, khiBam); }
+        public static FlatButton hinh(Icons hinh, String goiY, Runnable khiBam) { return hinh(hinh, goiY, 40, 20, khiBam); }
 
-        void doiHinh(Icons hinh, Color mau) {
+        public void doiHinh(Icons hinh, Color mau) {
             this.hinh = hinh;
             mauHinh = mau;
             repaint();
@@ -758,10 +758,10 @@ public final class DoDungChung {
     }
 
     /** O nhap co chu goi y mau xam khi dang trong. */
-    static class HintField extends JTextField {
+    public static class HintField extends JTextField {
         private String goiY;
 
-        HintField(String goiY) {
+        public HintField(String goiY) {
             this.goiY = goiY;
             setOpaque(false);
             setBorder(null);
@@ -782,11 +782,11 @@ public final class DoDungChung {
     }
 
     /** Panel nen bo goc; thanh phan ben trong cung bi cat theo goc bo. */
-    static class RoundPanel extends JPanel {
+    public static class RoundPanel extends JPanel {
         private final Color nen, vien;             // vien = null: khong ve vien
         private final int bo;
 
-        RoundPanel(Color nen, Color vien, int bo, Component con) {
+        public RoundPanel(Color nen, Color vien, int bo, Component con) {
             super(new BorderLayout());
             this.nen = nen;
             this.vien = vien;
@@ -817,10 +817,10 @@ public final class DoDungChung {
     }
 
     /** Trang cuon doc: luon rong bang khung nhin (de chu tu xuong dong), cac thanh phan xep tu tren xuong. */
-    static class Page extends JPanel implements Scrollable {
+    public static class Page extends JPanel implements Scrollable {
         private int rongCu = -1;
 
-        Page(Border vien) {
+        public Page(Border vien) {
             setOpaque(false);
             setBorder(vien);
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -841,27 +841,27 @@ public final class DoDungChung {
     }
 
     /** Menu noi viet gon: new QuickMenu().tieuDe("...").muc("Xóa", this::xoa).hien(nut, 0, 0). */
-    static class QuickMenu extends JPopupMenu {
+    public static class QuickMenu extends JPopupMenu {
         /** Bang chon hien 16 hinh dau tien ma may ve duoc: Windows ve duoc het, Linux thieu hinh nao thi lay hinh sau bu vao. */
         private static final String[] EMOJI = "😀 😂 😊 😍 😘 😎 🤔 😢 😡 👍 👏 🙏 🎉 ❤ 🔥 ✅ 😉 😜 😭 😱 😇 ✌".split(" ");
 
-        QuickMenu muc(String chu, Runnable viec) {
+        public QuickMenu muc(String chu, Runnable viec) {
             add(chu).addActionListener(e -> viec.run());
             return this;
         }
 
         /** Dong chu xam khong bam duoc + duong ke. */
-        QuickMenu tieuDe(String chu) {
+        public QuickMenu tieuDe(String chu) {
             add(chu).setEnabled(false);
             addSeparator();
             return this;
         }
 
-        void hien(Component neo, int x, int y) { show(neo, x, y); }
-        void hienPhiaTren(Component neo) { show(neo, 0, -getPreferredSize().height - 4); }
+        public void hien(Component neo, int x, int y) { show(neo, x, y); }
+        public void hienPhiaTren(Component neo) { show(neo, 0, -getPreferredSize().height - 4); }
 
         /** Cac moc gio dung chung cho tam an [FR16] va hen gio gui [FR20]. */
-        QuickMenu mocGio(LongConsumer chon) {
+        public QuickMenu mocGio(LongConsumer chon) {
             ZonedDateTime bayGio = ZonedDateTime.now(), sang8h = bayGio.with(LocalTime.of(8, 0));
             ZonedDateTime[] moc = {bayGio.plusHours(1), bayGio.plusHours(3), sang8h.plusDays(1),
                     sang8h.with(TemporalAdjusters.next(DayOfWeek.MONDAY))};
@@ -882,7 +882,7 @@ public final class DoDungChung {
         }
 
         /** [FR04] Bang chon bieu tuong cam xuc, mo phia tren nut `neo`. */
-        static void emoji(Component neo, Consumer<String> chon) {
+        public static void emoji(Component neo, Consumer<String> chon) {
             QuickMenu menu = new QuickMenu();
             JPanel luoi = new JPanel(new GridLayout(2, 8, 2, 2));
             luoi.setBorder(Theme.le(6, 6, 6, 6));
@@ -900,7 +900,7 @@ public final class DoDungChung {
     }
 
     /** Thong bao noi o goc duoi ben trai, co the kem 1 nut ("Mở", "Hoàn tác"). Tu tat sau vai giay. */
-    static class Toast extends PaintButton {
+    public static class Toast extends PaintButton {
         private static final int RONG_TOI_DA = 520;
         private String chu = "", chuNut = "";
         private Runnable khiBam;

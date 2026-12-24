@@ -9,10 +9,13 @@ import javax.swing.*;
 
 import mailclient.Config;
 import mailclient.DuLieu.*;
-import mailclient.giaothuc.Pop3.*;
+import mailclient.giaothuc.dangnhap_pop3.AuthPanel;
+import mailclient.giaothuc.guithu_smtp.ComposePopup;
+import mailclient.giaothuc.nhanthu_pop3.MailController;
+import mailclient.giaothuc.nhanthu_pop3.MailPanel;
+import mailclient.giaothuc.nhanthu_pop3.Pop3Client;
+import mailclient.giaothuc.nhantin_tcp.ChatPanel;
 import mailclient.ui.DoDungChung.*;
-import mailclient.ui.ManChat.*;
-import mailclient.ui.ManThu.*;
 
 /**
  * Cua so chinh: AuthPanel (dang nhap) -> DashboardPanel (Thu | Chat | Nhom).
@@ -21,11 +24,11 @@ import mailclient.ui.ManThu.*;
 public class MainFrame extends JFrame {
     private static final int RONG_SOAN = 556, CAO_SOAN = 580;
 
-    final MailController thu = new MailController(this);
-    final MailPanel hopThu = new MailPanel(this);
-    final ComposePopup soan = new ComposePopup(this);
-    final ChatPanel chat = new ChatPanel(this);
-    final DashboardPanel bang = new DashboardPanel(this);
+    public final MailController thu = new MailController(this);
+    public final MailPanel hopThu = new MailPanel(this);
+    public final ComposePopup soan = new ComposePopup(this);
+    public final ChatPanel chat = new ChatPanel(this);
+    public final DashboardPanel bang = new DashboardPanel(this);
     private final AuthPanel dangNhap = new AuthPanel(this);
     private final Toast toast = new Toast();
     private final CardLayout the = new CardLayout();
@@ -58,7 +61,7 @@ public class MainFrame extends JFrame {
         });
     }
 
-    Account taiKhoan() { return taiKhoan; }
+    public Account taiKhoan() { return taiKhoan; }
 
     // ============================== viec nen + thong bao ==============================
 
@@ -66,7 +69,7 @@ public class MainFrame extends JFrame {
      * Chay `viec` (goi mang) tren luong nen bang SwingWorker de giao dien khong bi treo, xong thi goi `xong` tren
      * luong giao dien. Co loi thi goi `khiLoi` (neu co) kem ly do. dangLam = null: chay am tham, khong hien thong bao.
      */
-    <T> void chayNen(String dangLam, Callable<T> viec, Consumer<T> xong, Consumer<String> khiLoi) {
+    public <T> void chayNen(String dangLam, Callable<T> viec, Consumer<T> xong, Consumer<String> khiLoi) {
         int phienLuc = phien;
         if (dangLam != null) baoDangLam(dangLam + "...");
         new SwingWorker<T, Void>() {
@@ -88,16 +91,16 @@ public class MainFrame extends JFrame {
     private void baoDangLam(String chu) { if (taiKhoan == null) dangNhap.dangXuLy(chu); else thongBao(chu); }
     private void baoLoi(String chu)     { if (taiKhoan == null) dangNhap.baoLoi(chu); else thongBao("Lỗi: " + chu); }
 
-    void thongBao(String chu) { thongBao(chu, null, null); }
+    public void thongBao(String chu) { thongBao(chu, null, null); }
 
     /** Thong bao goc duoi, co the kem nut bam (vd "Hoàn tác"). */
-    void thongBao(String chu, String chuNut, Runnable khiBam) {
+    public void thongBao(String chu, String chuNut, Runnable khiBam) {
         toast.hien(chu, chuNut, khiBam);
         xepLopNoi();
     }
 
     /** Dat lai vi tri cua so soan thu va thong bao theo kich thuoc cua so. */
-    void xepLopNoi() {
+    public void xepLopNoi() {
         int w = getLayeredPane().getWidth(), h = getLayeredPane().getHeight(), cao = Math.min(CAO_SOAN, h - 72);
         switch (soan.co()) {
             case THU_NHO -> soan.setBounds(w - RONG_SOAN - 12, h - 50, RONG_SOAN, 56);
@@ -110,7 +113,7 @@ public class MainFrame extends JFrame {
     // ============================== tai khoan ==============================
 
     /** [FR02] Dang nhap duoc = tai duoc hop thu qua POP3. Sau do moi mo kenh chat. */
-    void dangNhap(Account tk) {
+    public void dangNhap(Account tk) {
         chayNen("Đang đăng nhập", () -> new Pop3Client(tk).taiThu(Map.of()), ds -> {
             taiKhoan = tk;
             phien++;
@@ -126,7 +129,7 @@ public class MainFrame extends JFrame {
         }, null);
     }
 
-    void dangXuat() {
+    public void dangXuat() {
         phien++;
         taiKhoan = null;
         chat.dieuKhien.ketThuc();
@@ -136,7 +139,7 @@ public class MainFrame extends JFrame {
     }
 
     /** [FR01] */
-    void dangKy(Account tk) {
+    public void dangKy(Account tk) {
         chayNen("Đang đăng ký", () -> { Pop3Client.dangKy(tk); return null; }, ok -> {
             dangNhap.dien(tk.ten(), "");
             dangNhap.thongTin("Đăng ký thành công! Hãy nhập mật khẩu để đăng nhập.");
@@ -144,7 +147,7 @@ public class MainFrame extends JFrame {
     }
 
     /** [FR14] */
-    void quenMatKhau(Account tk) {
+    public void quenMatKhau(Account tk) {
         chayNen("Đang cấp lại mật khẩu", () -> { Pop3Client.quenMatKhau(tk); return null; }, ok -> {
             dangNhap.dien(tk.ten(), "Admin123");
             dangNhap.thongTin("Mật khẩu cấp cho bạn là: Admin123 (hãy đổi lại sau khi đăng nhập)");
@@ -152,7 +155,7 @@ public class MainFrame extends JFrame {
     }
 
     /** [FR15] */
-    void doiMatKhau() {
+    public void doiMatKhau() {
         JPasswordField cu = new JPasswordField(24), moi = new JPasswordField(), nhapLai = new JPasswordField();
         Object[] o = {"Mật khẩu hiện tại:", cu, "Mật khẩu mới:", moi, "Xác nhận mật khẩu mới:", nhapLai};
         if (JOptionPane.showConfirmDialog(this, o, "Đổi mật khẩu", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)

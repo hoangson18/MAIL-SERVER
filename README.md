@@ -196,14 +196,14 @@ MailServer.main
  ├─ UdpServer             1 thread, không kết nối
  └─ DelayedSender         1 thread, 5 giây quét thư hẹn giờ 1 lần
 
-Client:  ui (vẽ màn hình) → *Controller (xử lý) → giaothuc (Conn, SmtpClient, Pop3Client, ChatClient, VoiceClient, Camera) → server
+Client:  *Panel (vẽ màn hình) → *Controller (xử lý) → phần mạng (Conn, SmtpClient, Pop3Client, ChatClient, VoiceClient, Camera) → server
          Conn: gõ IP thì nối thẳng, gõ tên miền thì đi qua Internet (lớp Internet).
          Mọi việc gọi mạng chạy ở luồng nền (SwingWorker) nên giao diện không bị treo.
 ```
 
 Khi có thư mới, SMTP báo cho `ChatHub`, `ChatHub` đẩy lệnh `NEWMAIL` xuống người nhận đang online, client của họ tự tải lại hộp thư.
 
-Mở code để giải thích: mỗi giao thức 1 file trong thư mục `giaothuc/` của server và của client (`Tcp`, `Smtp`, `Pop3`, `Chat`, `CuocGoi`, `Udp`, `Tls`, `Internet`), SQL ở `CoSoDuLieu.java`, giao diện ở `mailclient/.../ui/`. Bảng tra từng chức năng: [TRA_CUU_DI_THI.md](TRA_CUU_DI_THI.md).
+Mở code để giải thích: mỗi chức năng 1 thư mục trong `giaothuc/`, tên thư mục cho biết luôn giao thức (`guithu_smtp`, `nhanthu_pop3`, `nhantin_tcp`, `goi_udp`, `timmaychu_udp`...), server và client đặt tên giống nhau. SQL ở `mailserver/.../csdl/`, phần vẽ dùng chung ở `mailclient/.../ui/`. Bảng tra từng chức năng: [TRA_CUU_DI_THI.md](TRA_CUU_DI_THI.md).
 
 ---
 

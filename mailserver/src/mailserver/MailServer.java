@@ -2,13 +2,17 @@ package mailserver;
 
 import java.util.List;
 
-import mailserver.CoSoDuLieu.*;
-import mailserver.giaothuc.Smtp.*;
-import mailserver.giaothuc.Pop3.*;
-import mailserver.giaothuc.Chat.*;
-import mailserver.giaothuc.Udp.*;
-import mailserver.giaothuc.Internet.*;
-import mailserver.giaothuc.Tls;
+import mailserver.csdl.CsdlTest;
+import mailserver.csdl.Database;
+import mailserver.csdl.DbException;
+import mailserver.csdl.UserStore;
+import mailserver.giaothuc.baomat_tls.Tls;
+import mailserver.giaothuc.guithu_smtp.DelayedSender;
+import mailserver.giaothuc.guithu_smtp.SmtpServer;
+import mailserver.giaothuc.khacmang_internet.CongInternet;
+import mailserver.giaothuc.nhanthu_pop3.Pop3Server;
+import mailserver.giaothuc.nhantin_tcp.ChatServer;
+import mailserver.giaothuc.timmaychu_udp.UdpServer;
 
 /** Diem khoi dong server: tao CSDL -> nap tai khoan -> chay moi dich vu tren 1 thread rieng. */
 public class MailServer {
