@@ -16,7 +16,7 @@ public final class Config {
     public static final int CONG_POP3 = cong("pop3.port", 1100);
     public static final int CONG_CHAT = cong("chat.port", 5000);
     public static final int CONG_UDP  = cong("udp.port", 5001);
-    public static final int CONG_INTERNET = Integer.getInteger("internet.port", 443);      // khi nhap ten mien, xem net/Internet
+    public static final int CONG_INTERNET = Integer.getInteger("internet.port", 443);      // khi nhap ten mien, xem giaothuc/Internet
 
     /** Dia chi may chu dien san, dat bang -Dmaychu=... (goi CHO_MAY_KIA.zip). null = dung dia chi dang nhap gan nhat. */
     public static final String MAY_CHU_DIEN_SAN = System.getProperty("maychu", TEST == null ? null : "127.0.0.1");

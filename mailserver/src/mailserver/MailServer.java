@@ -2,9 +2,13 @@ package mailserver;
 
 import java.util.List;
 
-import mailserver.chat.ChatServer;
-import mailserver.pop3.Pop3Server;
-import mailserver.smtp.*;
+import mailserver.CoSoDuLieu.*;
+import mailserver.giaothuc.Smtp.*;
+import mailserver.giaothuc.Pop3.*;
+import mailserver.giaothuc.Chat.*;
+import mailserver.giaothuc.Udp.*;
+import mailserver.giaothuc.Internet.*;
+import mailserver.giaothuc.Tls;
 
 /** Diem khoi dong server: tao CSDL -> nap tai khoan -> chay moi dich vu tren 1 thread rieng. */
 public class MailServer {

@@ -7,9 +7,10 @@ import java.util.*;
 import javax.swing.*;
 
 import mailclient.Config;
-import mailclient.model.Account;
-import mailclient.net.Internet;
-import mailclient.net.ServerFinder;
+import mailclient.DuLieu.*;
+import mailclient.giaothuc.Udp.*;
+import mailclient.giaothuc.Internet;
+import mailclient.ui.DoDungChung.*;
 
 /** [FR01][FR02][FR14] Man hinh dang nhap / tao tai khoan. */
 class AuthPanel extends JPanel {

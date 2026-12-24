@@ -3,7 +3,7 @@
 Đồ án Lập trình mạng, viết bằng Java thuần (không dùng framework). Gồm 2 phần:
 
 ```
-mailserver/   Server: SMTP, POP3, Chat (TCP) + tìm máy chủ, gọi thoại (UDP). Lưu dữ liệu ở SQL Server qua JDBC
+mailserver/   Server: SMTP, POP3, Chat (TCP) + tìm máy chủ, gọi thoại, gọi video nhóm (UDP). Lưu dữ liệu ở SQL Server qua JDBC
 mailclient/   Client: giao diện Swing (Đăng nhập → Thư | Chat | Nhóm)
 ```
 
@@ -12,7 +12,7 @@ mailclient/   Client: giao diện Swing (Đăng nhập → Thư | Chat | Nhóm)
 | SMTP (gửi thư) | TCP 2525 | RFC 5321 + `STARTTLS`, hẹn giờ gửi, lưu nháp |
 | POP3 (nhận thư) | TCP 1100 | RFC 1939 + `STLS`, đăng ký, sao, tạm ẩn, thùng rác |
 | Chat, báo thư mới, báo hiệu cuộc gọi | TCP 5000 | tự thiết kế, mỗi dòng 1 lệnh |
-| Tìm máy chủ, âm thanh cuộc gọi | UDP 5001 | tự thiết kế |
+| Tìm máy chủ, tiếng và hình cuộc gọi | UDP 5001 | tự thiết kế |
 | Cổng chung cho client ở mạng khác | TCP 5002 | dòng đầu là tên dịch vụ, sau đó như trên (mục 5) |
 
 > **Đi thi hoặc cần tìm code nằm ở đâu: mở [TRA_CUU_DI_THI.md](TRA_CUU_DI_THI.md).**
@@ -65,7 +65,7 @@ Dùng cho máy không có SQL Server, hoặc khi muốn thử thoải mái mà k
 | Thư | `an` gửi cho `binh`, Cc `cuong`, kèm tệp; rồi trả lời, chuyển tiếp, lưu nháp, gắn sao, tạm ẩn, hẹn giờ gửi, thùng rác |
 | Chat, nhóm | nhắn riêng, nhắn chung, gửi tệp, tạo nhóm 3 người |
 | Tin nhắn cho người đang offline | đóng cửa sổ của `binh`, `an` nhắn cho `binh`, rồi mở lại `binh` bằng mục 5 |
-| Gọi thoại | hai cửa sổ dùng chung một micro và loa nên dễ bị hú: đeo tai nghe hoặc bấm **Tắt mic** ở một bên |
+| Gọi thoại, gọi video (trong **Nhóm**) | webcam thường chỉ cho một cửa sổ dùng một lúc, cửa sổ kia hiện ảnh đại diện; các cửa sổ dùng chung một micro và loa nên dễ bị hú: đeo tai nghe hoặc bấm **Tắt mic** ở một bên |
 | Tạo tài khoản, quên và đổi mật khẩu, TLS, **Tìm máy chủ** | ở màn hình đăng nhập (đổi mật khẩu: bấm vào ảnh đại diện) |
 
 Phần duy nhất không thử được theo cách này là đường đi qua Internet (mục 3.1). Muốn thử phần đó thì nối vào server chính: chạy **2. MailClient** và gõ tên miền của nó.
@@ -77,6 +77,22 @@ Chế độ test khác bản chính ở 3 chỗ, nhờ vậy hai bên không l�
 | Dữ liệu | SQL Server, CSDL `MailDB` | [H2](https://h2database.com), thư viện mã nguồn mở chỉ gồm một file `.jar`, chạy ngay trong server; dữ liệu ở `mailserver/dulieu-test`, xóa thư mục này là làm lại từ đầu |
 | Cổng | 2525, 1100, 5000, 5001, 5002 | cộng thêm 10000: 12525, 11100, 15000, 15001, 15002 |
 | Ai nối vào được | mọi máy trong mạng, và Internet nếu bật | chỉ chính máy đó (`127.0.0.1`) |
+
+### 1.2 Camera cho gọi video
+
+Java không đọc được webcam nên client nhờ chương trình `ffmpeg`. Máy nào muốn **bật camera** thì cài một lần; không cài vẫn gọi, nghe và xem hình của người khác được.
+
+- Ubuntu: `sudo apt install ffmpeg`
+- Windows: `winget install Gyan.FFmpeg`, rồi mở lại VS Code
+- Máy ảo VMware: chọn **VM → Removable Devices → (tên webcam) → Connect** để đưa webcam vào máy ảo. Thử bằng `ls /dev/video0`.
+
+### 1.3 App vẫn như cũ sau khi chép code mới, hoặc báo `Could not find or load main class`
+
+VS Code có thể vẫn chạy bản đã biên dịch từ trước. Đóng hết client và server, bấm `Ctrl+Shift+P`, chọn **Java: Clean Java Language Server Workspace**, bấm **Reload and delete** (có bản ghi **Restart and delete**), chờ góc dưới hiện **Java: Ready** rồi chạy lại.
+
+Nếu góc dưới đứng mãi ở **Java: Lightweight Mode**: bấm `Ctrl+Shift+P`, chọn **Developer: Reload Window**.
+
+Chép code sang máy khác (kể cả máy ảo): xóa hai thư mục cũ `mailclient/src` và `mailserver/src` ở máy đó trước rồi mới chép, để không lẫn file cũ với file mới.
 
 ---
 
@@ -180,12 +196,14 @@ MailServer.main
  ├─ UdpServer             1 thread, không kết nối
  └─ DelayedSender         1 thread, 5 giây quét thư hẹn giờ 1 lần
 
-Client:  ui (vẽ màn hình) → *Controller (xử lý) → net (Conn, SmtpClient, Pop3Client, ChatClient, VoiceClient) → server
+Client:  ui (vẽ màn hình) → *Controller (xử lý) → giaothuc (Conn, SmtpClient, Pop3Client, ChatClient, VoiceClient, Camera) → server
          Conn: gõ IP thì nối thẳng, gõ tên miền thì đi qua Internet (lớp Internet).
          Mọi việc gọi mạng chạy ở luồng nền (SwingWorker) nên giao diện không bị treo.
 ```
 
 Khi có thư mới, SMTP báo cho `ChatHub`, `ChatHub` đẩy lệnh `NEWMAIL` xuống người nhận đang online, client của họ tự tải lại hộp thư.
+
+Mở code để giải thích: mỗi giao thức 1 file trong thư mục `giaothuc/` của server và của client (`Tcp`, `Smtp`, `Pop3`, `Chat`, `CuocGoi`, `Udp`, `Tls`, `Internet`), SQL ở `CoSoDuLieu.java`, giao diện ở `mailclient/.../ui/`. Bảng tra từng chức năng: [TRA_CUU_DI_THI.md](TRA_CUU_DI_THI.md).
 
 ---
 
@@ -219,14 +237,16 @@ Client gửi liền 50 lệnh `RETR` rồi mới đọc trả lời (pipelining)
 | `HISTORY ten` / `HISTORY *` | `HIST ...` nhiều dòng, rồi `HISTEND ten` |
 | `GCREATE a,b ten` / `GADD id a,b` / `GLEAVE id` | `GINFO id thanhvien ten`, `GOPEN id`, `GGONE id` |
 | `GMSG id noidung` / `GHISTORY id` | `GMSG id tu luc loai noidung` / `GHIST ...`, `GHISTEND id` |
-| `CALL ten` / `ACCEPT` / `HANGUP` | `CALL tu`, `CALLOK ten ma`, `CALLEND ten` |
+| `CALL id THOAI\|VIDEO` / `ACCEPT id` / `HANGUP id` | `CALL id tu kieu`, `CALLOK id ma`, `CALLWHO id a,b` (ai đang trong cuộc gọi), `CALLEND id` |
 | `PING` / `QUIT` / `STARTTLS` | `PONG` |
 | *(server tự đẩy)* | `ONLINE ten`, `OFFLINE ten`, `NEWMAIL tu tieude`, `MAILSENT tieude`, `KICK lydo` |
 
 ### UDP — cổng 5001
 
 - Tìm máy chủ: client phát broadcast `QSMAIL?`, server trả lời `QSMAIL! <tên máy>`.
-- Gọi thoại: mỗi 20 ms 1 gói = 8 byte mã cuộc gọi + 320 byte âm thanh (8 kHz, 16 bit). Server đối chiếu mã rồi chuyển cho bên kia.
+- Gọi nhóm, client gửi: 8 byte mã cuộc gọi + 1 byte loại + dữ liệu. Server đối chiếu mã, thay mã bằng tên người gửi rồi chuyển cho những người khác trong cuộc gọi.
+  - Loại 1, tiếng: mỗi 20 ms 1 gói 320 byte (8 kHz, 16 bit).
+  - Loại 2, hình: 10 ảnh JPEG 320 × 240 mỗi giây, mỗi ảnh chia thành các mảnh 1200 byte = số ảnh + thứ tự mảnh + tổng số mảnh + dữ liệu.
 
 ### Cổng cho client ở mạng khác — cổng 5002
 
@@ -234,7 +254,7 @@ Client nối TLS tới cổng 443 của tên miền, đường hầm chuyển v�
 
 - Dòng đầu là tên dịch vụ: `SMTP`, `POP3`, `CHAT` hoặc `VOICE <mã cuộc gọi>`. Từ dòng sau nói chuyện y như khi nối thẳng.
 - Trước dòng đó đường hầm chèn thêm `PROXY TCP4 <IP client> ...` để server biết IP thật (PROXY protocol v1).
-- `VOICE`: các gói 320 byte nối tiếp nhau trên TCP, vì đường hầm không cho UDP đi qua. Mạng chậm thì bỏ bớt gói cũ để tiếng không trễ dần.
+- `VOICE`: các gói tiếng và hình như trên (không kèm mã), trước mỗi gói có 2 byte độ dài, nối tiếp nhau trên TCP, vì đường hầm không cho UDP đi qua. Mạng chậm thì bỏ bớt gói cũ để tiếng không trễ dần.
 - `GET`: trình duyệt mở tên miền thì nhận 1 dòng chữ báo server đang chạy.
 
 ### Thử bằng tay
@@ -295,7 +315,7 @@ FROM chat_messages c JOIN users s ON s.id = c.sender_id LEFT JOIN users r ON r.i
 ## 7. Giới hạn đã biết
 
 - **Quên mật khẩu** đặt lại thành `Admin123` mà không xác minh, nên ai biết tên đăng nhập cũng làm được. Vì vậy server chỉ nhận lệnh này từ client cùng mạng, từ Internet thì từ chối.
-- Trong mạng LAN, TLS tắt sẵn để còn minh họa bằng Wireshark; chứng chỉ là tự ký: lần đầu client ghi nhớ dấu vân tay, lần sau khác thì từ chối (giống SSH); âm thanh cuộc gọi (UDP) chưa mã hóa. Qua Internet thì mọi thứ đều mã hóa, kể cả âm thanh.
+- Trong mạng LAN, TLS tắt sẵn để còn minh họa bằng Wireshark; chứng chỉ là tự ký: lần đầu client ghi nhớ dấu vân tay, lần sau khác thì từ chối (giống SSH); tiếng và hình cuộc gọi (UDP) chưa mã hóa. Qua Internet thì mọi thứ đều mã hóa, kể cả cuộc gọi.
 - Đường qua Internet dựa vào dịch vụ miễn phí của Tailscale, tốc độ thay đổi theo lúc.
 - Chỉ gửi trong domain `mailclient.local`, chưa tra DNS MX để gửi ra Internet.
 - Mỗi tài khoản chỉ có 1 phiên POP3 và 1 phiên chat cùng lúc (đăng nhập nơi khác thì phiên chat cũ bị ngắt).

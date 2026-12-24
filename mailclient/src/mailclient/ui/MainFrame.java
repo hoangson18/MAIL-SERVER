@@ -8,8 +8,11 @@ import java.util.function.Consumer;
 import javax.swing.*;
 
 import mailclient.Config;
-import mailclient.model.Account;
-import mailclient.net.Pop3Client;
+import mailclient.DuLieu.*;
+import mailclient.giaothuc.Pop3.*;
+import mailclient.ui.DoDungChung.*;
+import mailclient.ui.ManChat.*;
+import mailclient.ui.ManThu.*;
 
 /**
  * Cua so chinh: AuthPanel (dang nhap) -> DashboardPanel (Thu | Chat | Nhom).
